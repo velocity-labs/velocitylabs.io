@@ -27,10 +27,6 @@ jobs:
         with:
           persist-credentials: false
       - run: ruby bin/check-cooldown
-        # Lowered to 10 days for the rack/addressable/nokogiri security fixes
-        # (2026-11-12). Remove on or after 2026-11-16, when they turn 14.
-        env:
-          COOLDOWN_DAYS: 10
 
   # Fails when a locked gem or npm package has a known vulnerability with a fix
   # that's old enough to adopt; a fix still in the cooldown only warns
