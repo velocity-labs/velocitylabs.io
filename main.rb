@@ -223,6 +223,13 @@ def verify_form_token(token)
 end
 
 ## GET requests ##
+# For uptime monitors (GlitchTip): answers only when the app server is up
+get '/up' do
+  cache_control :no_store
+  content_type :text
+  'OK'
+end
+
 get '/form-token' do
   content_type :json
   { token: generate_form_token }.to_json

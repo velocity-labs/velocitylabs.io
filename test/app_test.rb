@@ -44,6 +44,15 @@ class PagesTest < AppTest
   end
 end
 
+class UptimeTest < AppTest
+  def test_up_answers_ok_and_is_never_cached
+    get '/up'
+    assert_equal 200, last_response.status
+    assert_equal 'OK', last_response.body
+    assert_includes last_response.headers['Cache-Control'], 'no-store'
+  end
+end
+
 class ContactFormTest < AppTest
   def test_form_token_is_signed
     get '/form-token'
