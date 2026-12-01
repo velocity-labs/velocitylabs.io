@@ -3,7 +3,7 @@ source 'https://rubygems.org'
 ruby '4.0.10'
 
 # Web server (loaded by main.rb via Bundler.require)
-gem 'puma',               '~> 8.0'
+gem 'puma',               '~> 8.0.4', '< 8.0.5' # 8.0.5+ is inside the 14-day cooldown until 2026-12-09
 gem 'rack',               '~> 3.0'
 gem 'rake',               '~> 13.0'
 gem 'sinatra',            '~> 4.0'
