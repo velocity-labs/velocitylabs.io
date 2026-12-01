@@ -51,3 +51,17 @@ fieldset { border: 0; margin: 0; padding: 0; grid-column: 1 / -1; }
   .dawn::after { inset: -12px; }
   .dawn i { width: 10px; height: 10px; right: -10px; }
 }
+
+// The contact form in a dialog (blocks/cta-band.html, site/contact-dialog.js)
+.contact-dialog {
+  width: min(44rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto;
+  color: var(--star); background: var(--panel); border: 0; border-radius: 18px;
+  padding: clamp(1.5rem, 4vw, 2.75rem);
+}
+.contact-dialog::backdrop { background: rgba(6, 9, 22, .75); backdrop-filter: blur(3px); }
+.contact-dialog .lede { color: #B6BED9; margin: .75rem 0 1.75rem; }
+.contact-dialog-close {
+  position: absolute; top: .75rem; right: .75rem; width: 2.5rem; height: 2.5rem;
+  font-size: 1.75rem; line-height: 1; color: var(--star); background: none; border: 0; border-radius: 50%; cursor: pointer;
+}
+.contact-dialog-close:hover, .contact-dialog-close:focus-visible { background: var(--night); }

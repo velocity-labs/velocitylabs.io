@@ -1,6 +1,9 @@
 {%- comment -%}
-  A closing call to action for pages without a contact form (posts), so they
-  never load reCAPTCHA. Optional: title and lede, to speak to the page's reader.
+  A closing call to action for pages without a contact section (posts and some
+  inner pages). "Send us a message" opens the general contact form in a dialog
+  (site/contact-dialog.js); without JavaScript it links to the home page's
+  form. reCAPTCHA waits until the form is first used. Optional: title and
+  lede, to speak to the page's reader.
 {%- endcomment -%}
 <section class="cta-band" aria-labelledby="cta-title">
   <div class="wrap">
@@ -8,7 +11,13 @@
     <p class="lede">{{ include.lede | default: "We build custom software, rescue apps that are stuck, and keep them running. Tell us what you're dealing with." }}</p>
     <div class="ctas">
       <a class="btn btn-sun" href="{{ site.booking_url }}" target="_blank" rel="noopener">Book a 30-minute call</a>
-      <a class="btn btn-line" href="/#contact">Send us a message</a>
+      <a class="btn btn-line" href="/#contact" data-contact-open>Send us a message</a>
     </div>
   </div>
 </section>
+<dialog class="contact-dialog" aria-labelledby="contact-dialog-title" data-contact-dialog>
+  <button class="contact-dialog-close" type="button" aria-label="Close" data-contact-close>&times;</button>
+  <h2 id="contact-dialog-title">Tell us what you're dealing with</h2>
+  <p class="lede">We'll tell you honestly whether we're the right fit.</p>
+  {% include blocks/contact-form.html %}
+</dialog>

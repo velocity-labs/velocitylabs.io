@@ -19,7 +19,7 @@ module VelocityLabs
 
     # Navigation, the contact form, buttons, the portfolio's filter and
     # decoration (star fields, orbits, the honeypot) add nothing as text
-    NOISE = 'nav, #contact, form, script, style, noscript, button, .btn, .cta-band, ' \
+    NOISE = 'nav, #contact, dialog, form, script, style, noscript, button, .btn, .cta-band, ' \
             'svg, [aria-hidden="true"], .hp, .form-status, .tech-filter'.freeze
 
     module_function

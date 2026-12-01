@@ -13,6 +13,7 @@ import { init as initRings } from '../javascripts/site/rings.js';
 import { init as initSteps } from '../javascripts/site/steps.js';
 import { init as initMoons } from '../javascripts/site/moons.js';
 import { init as initDawn } from '../javascripts/site/dawn.js';
+import { init as initContactDialog } from '../javascripts/site/contact-dialog.js';
 // not loaded on demand like the contact form: it hides the filtered-out
 // projects before their reveals start
 import { init as initTechFilter } from '../javascripts/site/tech-filter.js';
@@ -32,6 +33,7 @@ initRings();
 initSteps();
 initMoons();
 initDawn();
+initContactDialog();
 startFrames();
 
 // the load moment: hero copy and page titles rise in, and reveals begin, once the tab is seen
