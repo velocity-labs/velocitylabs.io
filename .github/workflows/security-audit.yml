@@ -1,17 +1,19 @@
-# Weekly vulnerability audit (bin/check-audit), so a fix that's cleared the
-# 14-day cooldown is caught even in weeks with no pushes (CI runs the same
-# audit on every push). It just fails the run: GitHub emails whoever last
-# changed this schedule, and the run's log lists each advisory and the version
-# to update to. Run it by hand from the Actions tab anytime.
+# Daily vulnerability audit (bin/check-audit). This is the alarm for known
+# vulnerabilities: CI runs the same audit on every push but only reports, so
+# an advisory never blocks a deploy. When the audit finds an advisory with a
+# fix old enough to adopt, a "security-audit" issue opens (GitHub emails
+# watchers) listing each advisory and the version to update to. The issue
+# closes on the next clean audit. Run it by hand from the Actions tab anytime.
 name: Security audit
 
 on:
   schedule:
-    - cron: "0 15 * * 1" # 15:00 UTC (8am Arizona) every Monday
+    - cron: "0 15 * * *" # 15:00 UTC (8am Arizona) every day
   workflow_dispatch:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   audit:
@@ -24,4 +26,34 @@ jobs:
       # Pin bundler-audit's dependency too, or a brand-new thor would install
       - run: gem install thor --version 1.5.0 --no-document && gem install bundler-audit --version 0.9.3 --no-document
       - run: npm install --global yarn@1.22.22
-      - run: ruby bin/check-audit
+      - id: audit
+        shell: bash # sets pipefail, so a failing audit still fails this step
+        run: ruby bin/check-audit | tee report.txt
+
+      # One issue per outbreak: an open issue is left alone, not commented on
+      # daily, so the alert is a single email.
+      - name: Open or close the audit issue
+        if: always() && steps.audit.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTCOME: ${{ steps.audit.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          issue=$(gh issue list --label security-audit --state open --json number --jq '.[0].number // empty')
+          if [ "$OUTCOME" = "failure" ]; then
+            [ -n "$issue" ] && exit 0
+            {
+              echo "The daily audit found a known vulnerability with a fix old enough to adopt. Update the packages below and push. This issue closes on the next clean audit."
+              echo
+              echo '```'
+              grep -v '^::' report.txt || true
+              echo '```'
+              echo
+              echo "Run: $RUN_URL"
+            } > body.md
+            gh label create security-audit --color b60205 --description "A dependency has a known vulnerability with a fix available" 2>/dev/null || true
+            gh issue create --title "Security audit: dependency update needed" --label security-audit --body-file body.md
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Clean audit at $(date -u '+%Y-%m-%d %H:%M UTC'): $RUN_URL"
+          fi

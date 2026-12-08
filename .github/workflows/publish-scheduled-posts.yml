@@ -30,6 +30,7 @@ on:
 permissions:
   contents: read
   deployments: read
+  issues: write
 
 concurrency:
   group: publish-scheduled-posts
@@ -130,4 +131,37 @@ jobs:
               echo "::error::$path isn't live (HTTP $code)."
               exit 1
             fi
+          done
+
+      # A failed run opens a "publish-failed" issue so GitHub emails watchers.
+      # The next run that publishes closes it.
+      - name: Open an issue if publishing failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MESSAGE: ${{ steps.due.outputs.message }}
+          SHA: ${{ steps.push.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The scheduled publish on $(date -u +%F) failed, so today's post may not be live."
+            echo
+            echo "- Publish commit message: ${MESSAGE:-none, the run failed before finding a post}"
+            echo "- Commit waiting to deploy: ${SHA:-none was pushed}"
+            echo "- Run log: $RUN_URL"
+            echo
+            echo "Heroku only deploys a commit once CI passes on it, so check CI on that commit first. After the cause is fixed and pushed to main, the deploy of that push publishes the post."
+          } > body.md
+          gh label create publish-failed --color b60205 --description "A scheduled blog post did not publish" 2>/dev/null || true
+          gh issue create --title "Scheduled publish failed on $(date -u +%F)" --label publish-failed --body-file body.md
+
+      - name: Close the publish-failed issue after a good publish
+        if: success() && steps.push.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for issue in $(gh issue list --label publish-failed --state open --json number --jq '.[].number'); do
+            gh issue close "$issue" --comment "A later scheduled publish succeeded at $(date -u '+%Y-%m-%d %H:%M UTC')."
           done
