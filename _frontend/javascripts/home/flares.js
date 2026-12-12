@@ -34,9 +34,9 @@ export function flares(orbit) {
       const angle = first + i * (Math.PI * 2 / count) + (Math.random() - 0.5) * 0.8;
       setTimeout(() => { if (!orbit.classList.contains('nova')) flare(angle); }, i * (250 + Math.random() * 500));
     }
-    later(7000 + Math.random() * 9000);
+    later(5000 + Math.random() * 9000);
   }
-  later(2500 + Math.random() * 3000);
+  later(800 + Math.random() * 700);
 
   function flare(angle) {                       // angle: where on the limb
     const spread = 0.3 + Math.random() * 0.2;   // radians between the loop's feet
