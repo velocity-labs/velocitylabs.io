@@ -2,7 +2,9 @@
   The company for search engines, rendered on the home page from
   site.company so it always matches the footer's name, address and phone.
   An Organization, not a LocalBusiness: the team works remotely, and the
-  address is where mail goes, not an office clients can visit.
+  address is where mail goes, not an office clients can visit. Its
+  profiles elsewhere (sameAs) are the list seo-tag gives the home page too.
+  Posts' authors point at it by its @id (_plugins/seo.rb).
 {%- endcomment -%}
 {%- assign company = site.company -%}
 {%- assign phone_digits = company.phone | remove: "(" | remove: ")" | remove: " " | remove: "-" -%}
@@ -27,6 +29,6 @@
     "addressCountry": "US"
   },
   "areaServed": { "@type": "Country", "name": "United States" },
-  "sameAs": [{{ company.social.github | prepend: "https://github.com/" | jsonify }}]
+  "sameAs": {{ site.social.links | jsonify }}
 }
 </script>

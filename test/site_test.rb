@@ -121,10 +121,11 @@ class SiteTest < AppTest
   end
 
   def test_business_details_match_the_config
-    company = YAML.load_file(File.join(ROOT, '_config.yml'), aliases: true)['company']
-    business = built('/').css('script[type="application/ld+json"]').map { |script| JSON.parse(script.text) }
-                         .find { |data| data['@type'] == 'Organization' }
+    config = YAML.load_file(File.join(ROOT, '_config.yml'), aliases: true)
+    company = config['company']
+    business = structured_data('/').find { |data| data['@type'] == 'Organization' }
 
+    assert_equal config['social']['links'], business['sameAs']
     assert_equal company['name'], business['name']
     assert_equal "1#{company['phone'].delete('^0-9')}", business['telephone'].delete('^0-9')
     assert_equal company['email'], business['email']
@@ -192,7 +193,75 @@ class SiteTest < AppTest
     refute_match %r{/ruby-on-rails/(code-audits|maintenance)}, llms
   end
 
+  # Each post's author in its structured data is someone search engines can
+  # tell apart from anyone else of that name: their own site (the byline's
+  # link), their other profiles, and the company, by the home page's @id.
+  # Posts also get breadcrumbs. All from _plugins/seo.rb.
+  def test_posts_name_their_author_and_place_in_the_site
+    people = YAML.load_file(File.join(ROOT, '_data/people.yml')).to_h { |person| [person['name'], person] }
+    company = structured_data('/').find { |data| data['@type'] == 'Organization' }
+    posts = listed_paths.grep(%r{\A/blog/\d{4}/})
+    refute_empty posts
+
+    posts.each do |path|
+      data = structured_data(path)
+      post = data.find { |item| item['@type'] == 'BlogPosting' }
+      author = post['author']
+      links = people.fetch(author['name'])['links'].to_h
+      assert_match %r{\Ahttps://\S+\z}, author['url'].to_s, "#{path}: #{author['name']} needs an rss or github link"
+      assert_equal links['rss'] || links['github'], author['url'], path
+      (author['sameAs'] || []).each { |link| assert_match %r{\Ahttps://\S+\z}, link, "#{path}: #{author['name']}'s links" }
+      assert_equal links.values - [author['url']], author['sameAs'] || [], path
+      assert_equal company['@id'], author.dig('worksFor', '@id'), path
+
+      crumbs = data.find { |item| item['@type'] == 'BreadcrumbList' }['itemListElement']
+      assert_equal %w[Home Blog], crumbs.first(2).map { |crumb| crumb['name'] }, path
+      assert_equal [1, 2, 3], crumbs.map { |crumb| crumb['position'] }, path
+      assert_equal post['url'], crumbs.last['item'], path
+    end
+  end
+
+  # Service pages' breadcrumbs: Home, the service page above this one if
+  # there is one, then this page, named as _data/services.yml names it
+  def test_service_pages_have_breadcrumbs
+    services = YAML.load_file(File.join(ROOT, '_data/services.yml'))
+    services.each do |service|
+      crumbs = structured_data(service['url']).find { |item| item['@type'] == 'BreadcrumbList' }['itemListElement']
+      assert_equal [['Home', 'https://velocitylabs.io/'], [service['name'], "https://velocitylabs.io#{service['url']}"]],
+                   crumbs.map { |crumb| crumb.values_at('name', 'item') }
+    end
+
+    crumbs = structured_data('/code-audit/python/').find { |item| item['@type'] == 'BreadcrumbList' }['itemListElement']
+    assert_equal ['Home', 'Code audit', 'Python code audit'], crumbs.map { |crumb| crumb['name'] }
+  end
+
+  # A revised post can set last_modified_at in its front matter, which
+  # seo-tag reports as the post's dateModified (and article:modified_time).
+  # No post sets it yet, so this renders the head of one that does.
+  def test_last_modified_at_becomes_date_modified
+    require 'jekyll'
+    # _config.yml's plugins_dir is relative to where Jekyll runs, and a disk
+    # cache would clear the real build's (its config differs from this one)
+    site = Jekyll::Site.new(Jekyll.configuration('source' => ROOT, 'plugins_dir' => File.join(ROOT, '_plugins'),
+                                                 'disable_disk_cache' => true, 'quiet' => true))
+    site.read
+    post = site.posts.docs.first # the oldest, published long before
+    post.data['last_modified_at'] = Date.new(2026, 12, 1) # as YAML reads `last_modified_at: 2026-12-01`
+    VelocityLabs::SeoData.apply(site)
+
+    head = Nokogiri::HTML(Liquid::Template.parse('{% seo %}').render!({}, registers: { site: site, page: post.to_liquid }))
+    data = JSON.parse(head.at_css('script[type="application/ld+json"]').text)
+    assert_match(/\A2026-12-01T/, data['dateModified'])
+    refute_match(/\A2026-12-01T/, data['datePublished'])
+    assert_match(/\A2026-12-01T/, head.at_css('meta[property="article:modified_time"]')['content'])
+  end
+
   private
+
+  # The JSON-LD blocks on a built page, parsed
+  def structured_data(path)
+    built(path).css('script[type="application/ld+json"]').map { |script| JSON.parse(script.text) }
+  end
 
   # => [status, body] for a path on this site, following one same-site redirect
   def resolve(target)

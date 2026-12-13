@@ -78,7 +78,7 @@ Moved pages get one 301 each from the `MovedPages` middleware in main.rb, driven
 
 ## Blog Posts
 
-Create as `_posts/YYYY-MM-DD-slug.md` with YAML front matter: `layout: post`, `title`, `author_id` (an id in `_data/people.yml`), `excerpt`, `tags`; optional `noindex: true`. To schedule a post, date its filename in the future and merge it: the build leaves it out (`future: false`) until `publish-scheduled-posts.yml` rebuilds the site on that date. Preview scheduled posts locally with `jekyll build --future`, and only link from a post to posts dated on or before it. Older posts' Bootstrap and WordPress markup is styled in `_frontend/stylesheets/orbit/_legacy.scss`, and highlighted code in `_code.scss`.
+Create as `_posts/YYYY-MM-DD-slug.md` with YAML front matter: `layout: post`, `title`, `author_id` (an id in `_data/people.yml`), `excerpt`, `tags`; optional `noindex: true`. To schedule a post, date its filename in the future and merge it: the build leaves it out (`future: false`) until `publish-scheduled-posts.yml` rebuilds the site on that date. Preview scheduled posts locally with `jekyll build --future`, and only link from a post to posts dated on or before it. When you revise a post, add `last_modified_at: YYYY-MM-DD` to its front matter: jekyll-seo-tag reports it as the post's dateModified, jekyll-sitemap as its lastmod and jekyll-feed as its updated date. Older posts' Bootstrap and WordPress markup is styled in `_frontend/stylesheets/orbit/_legacy.scss`, and highlighted code in `_code.scss`.
 
 ## Deployment and CI
 
