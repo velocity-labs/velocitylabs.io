@@ -1,5 +1,8 @@
 # The team. Partners appear on the home page (photo, title, summary); posts
 # show an author card from author_id (photo or Gravatar avatar, bio, links).
+# former: true marks someone who no longer works with us. Their posts keep
+# the byline and links, but their structured data leaves out worksFor
+# (_plugins/seo.rb).
 
 - avatar: "107f91f789d36a51608ed51473c8958d"
   bio:
@@ -31,6 +34,7 @@
 
 - avatar: "d5e190845525aa75c8da275c072c23be"
   bio:
+  former: true
   id: 3
   links:
     github: "https://github.com/dukedave"

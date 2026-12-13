@@ -5,7 +5,8 @@ require 'jekyll-seo-tag'
 # - Posts reference authors by author_id (see _data/people.yml), but both
 #   plugins expect an `author`, so resolve it here, with what the JSON-LD
 #   needs to tell the author apart from anyone else of that name: their own
-#   site, their other profiles and the company they work for.
+#   site, their other profiles and, unless they're marked former in
+#   people.yml, the company they work for.
 # - Every page shares the share card (company.share_image) as its social
 #   image unless it sets its own image path. Older posts have image hashes
 #   without a path, which seo-tag would otherwise treat as "no image".
@@ -54,6 +55,7 @@ module VelocityLabs
 
     # The author's url is the byline's link: their own site, or GitHub for
     # those without one. Their other links are the same person elsewhere.
+    # Someone who has left (former: true) no longer works for the company.
     def self.author(person, company)
       links = person['links'].to_h.reject { |_, link| link.to_s.strip.empty? }
       url = links['rss'] || links['github']
@@ -62,7 +64,7 @@ module VelocityLabs
         'twitter'   => links['twitter'].to_s.split('/').last,
         'url'       => url,
         'same_as'   => links.values - [url],
-        'works_for' => company
+        'works_for' => (company unless person['former'])
       }.compact
     end
 

@@ -195,30 +195,43 @@ class SiteTest < AppTest
 
   # Each post's author in its structured data is someone search engines can
   # tell apart from anyone else of that name: their own site (the byline's
-  # link), their other profiles, and the company, by the home page's @id.
-  # Posts also get breadcrumbs. All from _plugins/seo.rb.
+  # link), their other profiles, and the company, by the home page's @id,
+  # unless people.yml marks them former. Posts also get breadcrumbs. All from
+  # _plugins/seo.rb.
   def test_posts_name_their_author_and_place_in_the_site
     people = YAML.load_file(File.join(ROOT, '_data/people.yml')).to_h { |person| [person['name'], person] }
     company = structured_data('/').find { |data| data['@type'] == 'Organization' }
     posts = listed_paths.grep(%r{\A/blog/\d{4}/})
     refute_empty posts
+    checked = { current: 0, former: 0 }
 
     posts.each do |path|
       data = structured_data(path)
       post = data.find { |item| item['@type'] == 'BlogPosting' }
       author = post['author']
-      links = people.fetch(author['name'])['links'].to_h
+      person = people.fetch(author['name'])
+      links = person['links'].to_h
       assert_match %r{\Ahttps://\S+\z}, author['url'].to_s, "#{path}: #{author['name']} needs an rss or github link"
       assert_equal links['rss'] || links['github'], author['url'], path
       (author['sameAs'] || []).each { |link| assert_match %r{\Ahttps://\S+\z}, link, "#{path}: #{author['name']}'s links" }
       assert_equal links.values - [author['url']], author['sameAs'] || [], path
-      assert_equal company['@id'], author.dig('worksFor', '@id'), path
+      assert_includes [nil, true, false], person['former'], "#{author['name']}'s former flag in people.yml should be true or false, unquoted"
+      if person['former']
+        refute author.key?('worksFor'), "#{path}: #{author['name']} no longer works for #{company['name']}"
+        checked[:former] += 1
+      else
+        assert_equal company['@id'], author.dig('worksFor', '@id'), path
+        checked[:current] += 1
+      end
 
       crumbs = data.find { |item| item['@type'] == 'BreadcrumbList' }['itemListElement']
       assert_equal %w[Home Blog], crumbs.first(2).map { |crumb| crumb['name'] }, path
       assert_equal [1, 2, 3], crumbs.map { |crumb| crumb['position'] }, path
       assert_equal post['url'], crumbs.last['item'], path
     end
+
+    # Both kinds of author have listed posts, so both branches above ran
+    assert checked.values.all?(&:positive?), "posts checked by kind of author: #{checked}"
   end
 
   # Service pages' breadcrumbs: Home, the service page above this one if
