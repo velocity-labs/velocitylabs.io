@@ -1,7 +1,7 @@
 # Hi, we're Velocity Labs!
 
 We're a senior software team based in Phoenix, AZ, building custom software
-and web apps since 2009. You can find us on the web at
+and web apps since 2014. You can find us on the web at
 [velocitylabs.io](https://velocitylabs.io) or on twitter
 [@velocitylabs](https://twitter.com/velocitylabs).
 

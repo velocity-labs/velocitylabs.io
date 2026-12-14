@@ -69,9 +69,9 @@ company:
     city:      Phoenix
     state:     AZ
     zip:       85012
-  description: &company_description Velocity Labs is a senior US software team in Phoenix, AZ. Since 2009 we've built custom software and web apps, rescued old and vibe coded ones, and kept them running.
+  description: &company_description Velocity Labs is a senior US software team in Phoenix, AZ. Since 2014 we've built custom software and web apps, rescued old and vibe coded ones, and kept them running.
   email:       contact@velocitylabs.io
-  founded:     2009
+  founded:     2014
   social:
     github:    velocity-labs
     twitter:   velocitylabs
