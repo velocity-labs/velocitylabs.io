@@ -31,6 +31,7 @@
     {% feed_meta %}
     {% if page.markdown_url %}<link rel="alternate" type="text/markdown" href="{{ page.markdown_url | absolute_url }}" />{% endif %}
     {% if page.url == "/" %}{% include site/jsonld.html %}{% endif %}
+    {% if page.breadcrumbs %}{% include site/breadcrumbs.html %}{% endif %}
 
     {% include _google-analytics.html %}
   </head>
