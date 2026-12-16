@@ -8,6 +8,15 @@ class SiteTest < AppTest
   ROOT = File.expand_path('..', __dir__)
   SITE = File.join(ROOT, '_site')
   LIVE = %r{\Ahttps?://(www\.)?velocitylabs\.io}
+  # What the author card under a post (_layouts/post.html) says after the
+  # author's name for each kind of link in people.yml. Only rss is their own
+  # site; every other link names where it goes.
+  AUTHOR_LINK_LABELS = {
+    'rss'      => "'s website",
+    'github'   => ' on GitHub',
+    'twitter'  => ' on Twitter',
+    'linkedin' => ' on LinkedIn'
+  }.freeze
 
   def built(path)
     Nokogiri::HTML(File.read(File.join(SITE, path, 'index.html')))
@@ -126,6 +135,9 @@ class SiteTest < AppTest
     business = structured_data('/').find { |data| data['@type'] == 'Organization' }
 
     assert_equal config['social']['links'], business['sameAs']
+    business['sameAs'].each { |link| assert_match %r{\Ahttps://\S+\z}, link, "the company's profiles" }
+    assert business['sameAs'].any? { |link| link.start_with?('https://www.linkedin.com/company/') },
+           "the company's profiles leave out its LinkedIn page: #{business['sameAs']}"
     assert_equal company['name'], business['name']
     assert_equal "1#{company['phone'].delete('^0-9')}", business['telephone'].delete('^0-9')
     assert_equal company['email'], business['email']
@@ -197,13 +209,14 @@ class SiteTest < AppTest
   # tell apart from anyone else of that name: their own site (the byline's
   # link), their other profiles, and the company, by the home page's @id,
   # unless people.yml marks them former. Posts also get breadcrumbs. All from
-  # _plugins/seo.rb.
+  # _plugins/seo.rb. The author card under the post links to the same places.
   def test_posts_name_their_author_and_place_in_the_site
     people = YAML.load_file(File.join(ROOT, '_data/people.yml')).to_h { |person| [person['name'], person] }
     company = structured_data('/').find { |data| data['@type'] == 'Organization' }
     posts = listed_paths.grep(%r{\A/blog/\d{4}/})
     refute_empty posts
     checked = { current: 0, former: 0 }
+    on_linkedin = 0
 
     posts.each do |path|
       data = structured_data(path)
@@ -215,6 +228,15 @@ class SiteTest < AppTest
       assert_equal links['rss'] || links['github'], author['url'], path
       (author['sameAs'] || []).each { |link| assert_match %r{\Ahttps://\S+\z}, link, "#{path}: #{author['name']}'s links" }
       assert_equal links.values - [author['url']], author['sameAs'] || [], path
+
+      card = built(path).css('.author-card .author-links a').to_h { |link| [link['href'], link['aria-label']] }
+      assert_equal links.values.sort, card.keys.sort, "#{path}: the author card's links"
+      links.each do |key, link|
+        where = AUTHOR_LINK_LABELS.fetch(key) { flunk "no label for #{key} links: add one to _layouts/post.html and AUTHOR_LINK_LABELS" }
+        assert_equal "#{author['name']}#{where}", card[link], "#{path}: #{key} link's label"
+      end
+      on_linkedin += 1 if links.key?('linkedin')
+
       assert_includes [nil, true, false], person['former'], "#{author['name']}'s former flag in people.yml should be true or false, unquoted"
       if person['former']
         refute author.key?('worksFor'), "#{path}: #{author['name']} no longer works for #{company['name']}"
@@ -232,6 +254,7 @@ class SiteTest < AppTest
 
     # Both kinds of author have listed posts, so both branches above ran
     assert checked.values.all?(&:positive?), "posts checked by kind of author: #{checked}"
+    assert on_linkedin.positive?, 'no listed post has an author with a LinkedIn profile'
   end
 
   # Service pages' breadcrumbs: Home, the service page above this one if
