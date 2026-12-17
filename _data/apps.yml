@@ -40,7 +40,7 @@
     - "**What it reads.** Which apps and system tasks are asking macOS to stay awake, when your Mac sleeps and wakes and why, and your battery level. It reads these from macOS while it runs, and nothing else on your Mac."
     - "**What it keeps.** A history of sleeps, wakes and battery levels, for as long as you choose in Settings (30 days to start), stored in the app's own folder on your Mac. **Clear History** in Settings deletes it, and so does deleting the app."
     - "**Links.** The About window's links open this page in your browser. If you write to us below, we get only what you send, and use it only to answer you."
-  store:
+  store: https://apps.apple.com/us/app/nocturnal-keep-awake/id6835212854
   screenshots: []
 - id: mutely
   name: Mutely
