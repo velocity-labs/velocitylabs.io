@@ -15,6 +15,7 @@ require 'securerandom'
 require 'openssl'
 require 'yaml'
 require 'rack/attack'
+require_relative 'lib/spam_screen'
 
 ## Global Settings ##
 set :public_folder, Proc.new { File.join(root, "_site") }
@@ -345,7 +346,7 @@ post '/contact-form/?' do
     return { status: :failure }.to_json
   end
 
-  # 6. Build email and send via Resend
+  # Build email and send via Resend
   begin
     # Optional fields: the form has no phone field (older forms did), and an
     # unknown or missing need (say, from a cached page) is simply left out
@@ -361,6 +362,16 @@ post '/contact-form/?' do
     details << ['Extension', extension] if extension
     details << ['App', app] if app
     details << ['Browser', browser] if browser
+
+    # 6. Hand-typed pitches get past the checks above: quarantine them in a
+    # separate inbox, and answer success either way so senders get no hint
+    screen = SpamScreen.check(name: params[:name].to_s, email: params[:email].to_s,
+                              message: params[:message].to_s, need: need, topic: extension || app)
+    quarantined = screen && screen[:spam]
+    if quarantined
+      puts "Anti-spam: quarantined: #{screen[:reason]}"
+      details.unshift(['Quarantined', screen[:reason]])
+    end
 
     rows = details.map.with_index do |(label, value), i|
       width = i.zero? ? ' width="25%"' : ''
@@ -391,6 +402,13 @@ post '/contact-form/?' do
       #{params[:message]}
     TEXT
 
+    subject = if extension || app
+              "#{extension || app} support from #{params[:name].to_s.gsub(/[\r\n]+/, ' ').strip}"
+            else
+              "Contact form from #{params[:name].to_s.gsub(/[\r\n]+/, ' ').strip}#{" (#{need})" if need}"
+            end
+    subject = "[Quarantined] #{subject}" if quarantined
+
     email_request = Net::HTTP::Post.new(
       URI('https://api.resend.com/emails'),
       'Authorization' => "Bearer #{ENV['RESEND_API_KEY']}",
@@ -398,13 +416,9 @@ post '/contact-form/?' do
     )
     email_request.body = {
       from:     ENV.fetch('CONTACT_FORM_FROM', 'Velocity Labs <contact@velocitylabs.io>'),
-      to:       ['contact@velocitylabs.io'],
+      to:       [quarantined ? 'spam@velocitylabs.io' : 'contact@velocitylabs.io'],
       reply_to: params[:email].to_s, # validated above
-      subject:  if extension || app
-                  "#{extension || app} support from #{params[:name].to_s.gsub(/[\r\n]+/, ' ').strip}"
-                else
-                  "Contact form from #{params[:name].to_s.gsub(/[\r\n]+/, ' ').strip}#{" (#{need})" if need}"
-                end,
+      subject:  subject,
       text:     text_body,
       html:     html_body
     }.to_json

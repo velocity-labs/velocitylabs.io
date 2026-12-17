@@ -95,4 +95,4 @@ Heroku (app `velocitylabs`) auto-deploys `main` from GitHub, but only after CI p
 
 ## Environment Variables (production)
 
-`SESSION_SECRET` (HMAC form token signing; sessions are disabled so the site sets no cookies of its own), `RESEND_API_KEY` (contact form email; optional `CONTACT_FORM_FROM` overrides the sender), `RECAPTCHA_SECRET_KEY`
+`SESSION_SECRET` (HMAC form token signing; sessions are disabled so the site sets no cookies of its own), `RESEND_API_KEY` (contact form email; optional `CONTACT_FORM_FROM` overrides the sender), `RECAPTCHA_SECRET_KEY`, `ANTHROPIC_API_KEY` (contact form spam screen in `lib/spam_screen.rb`: messages it calls spam go to spam@velocitylabs.io with "[Quarantined]" in the subject; without the key every message is delivered as before. `bin/screen-eval <dir of .eml>` checks it against sample messages)

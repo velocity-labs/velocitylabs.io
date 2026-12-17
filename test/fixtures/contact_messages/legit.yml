@@ -1,0 +1,33 @@
+# Made-up inquiries of the kind the contact form should always deliver, for
+# bin/screen-eval. Keep them varied: short, vague, badly written, support.
+- name: Dana R
+  need: Project rescue
+  message: Our app was built in Lovable and it's falling apart now that we have users. Can you help?
+- name: Mike
+  message: how much for an app like uber but for dog walkers
+- name: Priya Shah
+  need: Maintenance
+  message: |-
+    Hi, we have a Rails 6 app that hasn't been updated in two years and our developer left.
+    Looking for someone to take over upgrades and keep it running. What does that usually cost?
+- name: Tom
+  message: Hi, are you taking on new projects in January?
+- name: Laura Chen
+  need: Code audit
+  message: We're about to raise a seed round and investors want someone to look over our codebase. Do you do that?
+- name: J. Ortiz
+  need: AI integration
+  message: We run a small insurance agency and want to use AI to read incoming PDFs and fill our CRM. Is that something you build?
+- name: Sam
+  topic: Nocturnal
+  message: Nocturnal stopped keeping my Mac awake after the last macOS update. Is that a known issue?
+- name: Ana
+  topic: Table Export
+  message: the export button doesn't show up on some tables in Safari
+- name: Rachel Green
+  need: New product
+  message: |-
+    I have an idea for a marketplace for local farmers. I'm not technical at all and don't know where to start.
+    Could we talk?
+- name: Ken Watanabe
+  message: Saw your post about AI platform breaches. We use Supabase and I'm worried our data is public. Can you check it for us?

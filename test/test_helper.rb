@@ -1,6 +1,7 @@
 ENV['RACK_ENV'] = 'test'
 ENV['SESSION_SECRET'] ||= 'test-secret-' * 12
 ENV['RESEND_API_KEY'] ||= 're_test_key'
+ENV.delete('ANTHROPIC_API_KEY') # never screen through the real API in tests
 
 require 'minitest/autorun'
 require 'rack/test'
@@ -60,6 +61,16 @@ class AppTest < Minitest::Test
   ensure
     Net::HTTP.define_singleton_method(:post_form, original_post_form)
     Net::HTTP.define_singleton_method(:start, original_start)
+  end
+
+  # Replaces SpamScreen.check with a canned answer, recording what it was given
+  def with_spam_screen(result)
+    original = SpamScreen.method(:check)
+    calls = @spam_screen_calls = []
+    SpamScreen.define_singleton_method(:check) { |**fields| calls << fields; result }
+    yield
+  ensure
+    SpamScreen.define_singleton_method(:check, original)
   end
 
   def json
