@@ -3,7 +3,7 @@ source 'https://rubygems.org'
 ruby '4.0.10'
 
 # Web server (loaded by main.rb via Bundler.require)
-gem 'puma',               '~> 8.0.4', '< 8.0.5' # 8.0.5+ is inside the 14-day cooldown until 2026-12-09
+gem 'puma',               '~> 8.0', '< 8.2' # 8.2.0 is inside the 14-day cooldown until 2026-12-22
 gem 'rack',               '~> 3.0'
 gem 'rake',               '~> 13.0'
 gem 'sinatra',            '~> 4.0'
@@ -25,7 +25,7 @@ end
 
 group :test do
   gem 'minitest',  '~> 6.0'
-  gem 'rack-test', '~> 2.2.0'
+  gem 'rack-test', '~> 2.3'
 end
 
 group :development do
