@@ -8,14 +8,19 @@
 #
 # Checks the exact locked version (and platform, for native gems) against its
 # publish date. Uses only the Ruby standard library so it runs without Bundler.
+#
+# Versions listed in config/cooldown-exceptions.yml are let through early.
 
 require 'date'
 require 'json'
 require 'net/http'
 require 'uri'
+require 'yaml'
 
 DAYS = Integer(ENV.fetch('COOLDOWN_DAYS', 14))
 CUTOFF = Date.today - DAYS
+EXCEPTIONS_FILE = File.expand_path('../config/cooldown-exceptions.yml', __dir__)
+EXCEPTIONS = File.exist?(EXCEPTIONS_FILE) ? (YAML.safe_load_file(EXCEPTIONS_FILE) || {}) : {}
 
 def fetch_json(url)
   response = Net::HTTP.get_response(URI(url))
@@ -64,7 +69,9 @@ violations = []
 files.each do |file|
   dates = File.basename(file) == 'yarn.lock' ? npm_publish_dates(yarn_lock_specs(file)) : gem_publish_dates(gemfile_lock_specs(file))
   bad = dates.select { |_, date| date.nil? || date > CUTOFF }
-  puts "#{file}: #{dates.size} checked, #{bad.size} too new"
+  excepted, bad = bad.partition { |spec, date| date && EXCEPTIONS.key?(spec) }
+  puts "#{file}: #{dates.size} checked, #{bad.size} too new#{", #{excepted.size} excepted" if excepted.any?}"
+  excepted.each { |spec, date| puts "  excepted: #{spec} (#{date}): #{EXCEPTIONS[spec]}" }
   bad.each { |spec, date| violations << "  #{spec} (#{date || 'publish date not found'})" }
 end
 
@@ -72,4 +79,4 @@ if violations.any?
   puts "\nPublished within the last #{DAYS} days (after #{CUTOFF}):", violations
   exit 1
 end
-puts "All dependencies are at least #{DAYS} days old."
+puts "All dependencies are at least #{DAYS} days old#{" or listed in config/cooldown-exceptions.yml" if EXCEPTIONS.any?}."

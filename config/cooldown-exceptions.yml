@@ -1,0 +1,7 @@
+# Exact versions bin/check-cooldown lets through before they're 14 days old.
+# Each entry is "name version" as the check prints it, with why. Once a
+# version clears the cooldown its entry does nothing, so remove it then.
+puma 8.2.0: published 2026-12-08; adopted early on 2026-12-16
+"@fontsource-variable/montserrat 5.3.1": published 2026-12-06; adopted early on 2026-12-16
+"@fontsource/atkinson-hyperlegible 5.3.1": published 2026-12-06; adopted early on 2026-12-16
+"@fontsource/caveat 5.3.1": published 2026-12-06; adopted early on 2026-12-16

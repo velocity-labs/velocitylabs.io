@@ -21,7 +21,7 @@ yarn remove <package>        # remove a dependency
 # Dependency cooldown: only adopt versions published at least 14 days ago
 # (gems, npm packages, Ruby, Bundler, GitHub Actions). Pin anything newer,
 # including transitive deps (Gemfile constraints / package.json "resolutions").
-bin/check-cooldown           # verify Gemfile.lock + yarn.lock (also runs in CI)
+bin/check-cooldown           # verify Gemfile.lock + yarn.lock (also runs in CI); exact versions adopted early go in config/cooldown-exceptions.yml
 bin/check-audit              # known vulnerabilities with an adoptable fix (also runs in CI)
 yarn install --ignore-scripts  # install scripts are a supply-chain vector
 bin/check-links              # check every link on the live site (also runs monthly)
