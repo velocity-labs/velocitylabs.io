@@ -13,7 +13,7 @@
 .ext-install h2 { font-size: 1.3rem; }
 .ext-stores { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .6rem; }
 .store-badge { display: inline-block; }
-.store-badge img { display: block; height: 3rem; width: auto; }
+.store-badge img { display: block; height: 3rem; width: auto; border-radius: 0; }
 .ext-stores:empty { display: none; }
 .ext-soon { color: var(--star); font-weight: 700; }
 .ext-also { color: var(--dust); font-size: .9rem; }
