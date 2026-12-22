@@ -72,7 +72,7 @@
   privacy:
     - "**Nothing leaves your Mac.** Mutely has no analytics, no accounts and no servers. It runs in Apple's App Sandbox without permission to use the network, so it can't send anything anywhere."
     - "**Your microphone.** Mutely mutes and unmutes your microphone; it never records. With your permission, it reads your mic's level to draw the meter during setup and during calls. The level is shown and then discarded, and the audio itself is never saved or sent."
-    - "**Your keyboard.** If your talk key is a single key like fn, macOS asks you to allow Input Monitoring so Mutely can see when you hold it. Mutely only reacts to your talk key and ignores every other key. Nothing you type is stored or sent. A key combination like Control-Option-M needs no permission at all."
+    - "**Your keyboard.** Mutely needs no keyboard permission. For a single key like fn, it checks only whether your modifier keys are held down, not which other keys you press. A key combination like Control-Option-M is registered with macOS as a shortcut, so Mutely hears only that shortcut. Nothing you type is seen, stored or sent."
     - "**What it reads.** Which apps are using your microphone, so it can apply each app's mode, and the list of call apps installed in your Applications folder, to suggest rules."
     - "**What it keeps.** Your settings, your per-app rules and which call apps have used your mic recently, stored in the app's own folder on your Mac. Deleting the app deletes them."
     - "**Links.** The About window's links open this page in your browser. If you write to us below, we get only what you send, and use it only to answer you."
