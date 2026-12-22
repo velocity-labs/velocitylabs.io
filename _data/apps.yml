@@ -67,6 +67,18 @@
     - Click the microphone in your menu bar to mute or unmute, switch microphones, or change the current app's mode.
     - Open **Settings** from the gear for your talk key, timing, sounds and per-app rules.
   faq:
+    - q: The orange mic dot is still on while I'm muted. Can people hear me?
+      a: "No. The orange dot means an app is using your microphone, not that the microphone can hear you. While Mutely has you muted, your call app is still connected to the mic, so the dot stays on, but all it gets is silence."
+    - q: Should I mute in Zoom, Meet or Teams too?
+      a: "No, leave your call app unmuted and let Mutely do the muting. If the call app is muted as well, holding your talk key unmutes your mic but the call app still won't send your voice."
+    - q: Holding fn opens the emoji picker or starts dictation.
+      a: "That's the Globe key doing its own job. Open **System Settings > Keyboard** and set **Press 🌐 key to** to **Do Nothing**. Mutely's setup offers to take you there when fn is your talk key."
+    - q: Does it work with AirPods, or if I switch microphones mid-call?
+      a: "Yes. Mutely mutes whichever microphone is your Mac's input, and when that changes, such as when your AirPods connect, it moves to the new one and keeps you muted."
+    - q: Why isn't Mutely muting me right now?
+      a: "If **Only manage the mic during calls** is on in Settings > Behavior, Mutely leaves your mic alone until an app starts using it. Once a call starts, it mutes you. Turn the setting off to stay muted all the time."
+    - q: Can Mutely tell me when I'm talking while muted?
+      a: "Not yet. Mutely mutes the microphone itself, which is what keeps every app from hearing you, but it also means Mutely can't hear you either."
     - q: My mic is still muted after Mutely quit unexpectedly. How do I unmute it?
       a: "Open Mutely again. When it starts, it unmutes your microphone unless it's supposed to be keeping you muted. Mutely unmutes your mic whenever it quits normally, but if it crashes or is force quit, it doesn't get the chance, and macOS keeps the microphone muted until something unmutes it. Restarting your Mac works too."
   privacy:
