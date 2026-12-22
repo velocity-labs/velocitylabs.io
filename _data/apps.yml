@@ -9,6 +9,7 @@
 # text: what it does (Markdown)
 # features: what it shows or does, in plain words
 # use: how to use it, one step per item (Markdown)
+# faq: optional questions and answers, each with q and a (Markdown), under the page's #faq
 # privacy: the app's privacy policy, one point per item (Markdown); keep it true to the app
 # store: its App Store listing once live. Until then the page says "Coming soon".
 # screenshots: in images/apps/<id>/, 1280x800
@@ -65,6 +66,9 @@
     - Hold the talk key to talk, and let go to mute. Double-tap it to stay unmuted, and press it again to mute.
     - Click the microphone in your menu bar to mute or unmute, switch microphones, or change the current app's mode.
     - Open **Settings** from the gear for your talk key, timing, sounds and per-app rules.
+  faq:
+    - q: My mic is still muted after Mutely quit unexpectedly. How do I unmute it?
+      a: "Open Mutely again. When it starts, it unmutes your microphone unless it's supposed to be keeping you muted. Mutely unmutes your mic whenever it quits normally, but if it crashes or is force quit, it doesn't get the chance, and macOS keeps the microphone muted until something unmutes it. Restarting your Mac works too."
   privacy:
     - "**Nothing leaves your Mac.** Mutely has no analytics, no accounts and no servers. It runs in Apple's App Sandbox without permission to use the network, so it can't send anything anywhere."
     - "**Your microphone.** Mutely mutes and unmutes your microphone; it never records. With your permission, it reads your mic's level to draw the meter during setup and during calls. The level is shown and then discarded, and the audio itself is never saved or sent."

@@ -63,6 +63,18 @@ layout: base
   </div>
 </section>
 
+{%- if app.faq.size > 0 %}
+<section id="faq" class="ext-use" aria-labelledby="faq-title">
+  <div class="wrap prose">
+    <h2 id="faq-title">Questions</h2>
+    {%- for item in app.faq %}
+    <h3>{{ item.q }}</h3>
+    {{ item.a | markdownify }}
+    {%- endfor %}
+  </div>
+</section>
+{%- endif %}
+
 <section id="privacy" class="ext-privacy" aria-labelledby="privacy-title">
   <div class="wrap prose">
     <h2 id="privacy-title">Privacy</h2>
