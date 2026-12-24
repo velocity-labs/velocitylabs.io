@@ -66,7 +66,7 @@ Missing tests, permission checks in the browser, and a few messy tables point to
 
 ## Three Essentials audits at $500
 
-For the first three booked by January 31, 2027, an Essentials [code audit](/code-audit/) is $500, half its usual $1,000. Essentials is the level for answering "is this codebase OK?" We review your code, configuration, CI, and database schema, scan for security issues and leaked secrets, and grade the app on eight areas, testing and data among them. The report writes up the critical and high findings in full, with what to fix first and effort estimates, so you can weigh a rescue against a rewrite. It typically takes less than a week. If you hire us for hourly development within 30 days of the report, the $500 comes off your first invoice. To claim one, [tell us about your app](/code-audit/#contact) and mention this post. [PLACEHOLDER: what counts as booked, such as a confirmed order or a payment, and the latest date an offer audit can start]
+For the first three booked by January 31, 2027, an Essentials [code audit](/code-audit/) is $500, half its usual $1,000. Essentials is the level for answering "is this codebase OK?" We review your code, configuration, CI, and database schema, scan for security issues and leaked secrets, and grade the app on eight areas, testing and data among them. The report writes up the critical and high findings in full, with what to fix first and effort estimates, so you can weigh a rescue against a rewrite. It typically takes less than a week. If you hire us for hourly development within 30 days of the report, the $500 comes off your first invoice. To claim one, [tell us about your app](/code-audit/#contact) and mention this post.
 
 ## Sources
 
