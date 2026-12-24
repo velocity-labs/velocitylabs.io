@@ -46,7 +46,7 @@ jekyll build --trace
 env -i HOME="$HOME" PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" LANG="en_US.UTF-8" LC_ALL="en_US.UTF-8" bash -l -c 'rvm use "ruby-$(cat .ruby-version)" >/dev/null && bundle exec jekyll build --trace'
 ```
 
-Tests: `bundle exec rake test` (Minitest + Rack::Test in `test/`, after a `jekyll build`). They cover the contact form (anti-spam, reCAPTCHA, the Resend request), redirects and headers, with network calls faked; every URL in the old site's sitemap (`test/fixtures/sitemaps/`); and the built pages in `test/site_test.rb` (one h1, a title and a description per page, internal links and anchors that resolve, lists that match `_data/services.yml`, the Markdown copies and `llms.txt`). CI runs them on every push. No linter is configured.
+Tests: `bundle exec rake test` (Minitest + Rack::Test in `test/`, after a `jekyll build`). They cover the contact form (anti-spam, reCAPTCHA, the Resend request), redirects and headers, with network calls faked; every URL in the old site's sitemap (`test/fixtures/sitemaps/`); the post sources in `test/posts_test.rb` (CI builds without `--future`, so a scheduled post is checked there before it is built); and the built pages in `test/site_test.rb` (one h1, a title and a description per page, internal links and anchors that resolve, lists that match `_data/services.yml`, the Markdown copies and `llms.txt`). CI runs them on every push. No linter is configured.
 
 ## Architecture
 
@@ -79,6 +79,14 @@ Moved pages get one 301 each from the `MovedPages` middleware in main.rb, driven
 ## Blog Posts
 
 Create as `_posts/YYYY-MM-DD-slug.md` with YAML front matter: `layout: post`, `title`, `author_id` (an id in `_data/people.yml`), `excerpt`, `tags`; optional `noindex: true`. To schedule a post, date its filename in the future and merge it: the build leaves it out (`future: false`) until `publish-scheduled-posts.yml` rebuilds the site on that date. Preview scheduled posts locally with `jekyll build --future`, and only link from a post to posts dated on or before it. When you revise a post, add `last_modified_at: YYYY-MM-DD` to its front matter: jekyll-seo-tag reports it as the post's dateModified, jekyll-sitemap as its lastmod and jekyll-feed as its updated date. Older posts' Bootstrap and WordPress markup is styled in `_frontend/stylesheets/orbit/_legacy.scss`, and highlighted code in `_code.scss`.
+
+`test/posts_test.rb` checks the mechanical rules on every post in `_posts/`, scheduled ones included: a name like `YYYY-MM-DD-slug.md`, the front matter above with `tags` as a list, an `excerpt` of 160 characters or fewer on posts from 2026-12-17 (it is the meta description), no `[PLACEHOLDER]` left, and links only to posts that exist and are dated on or before it. The habits it can't judge, before a post's PR:
+
+- The first paragraph answers the title in two or three sentences.
+- `##` headings are phrased the way a reader would ask or search.
+- Every number and incident links to a source you opened.
+- No invented statistics, client stories or prices. What only the author knows stays a `[PLACEHOLDER]` until they fill it in; CI fails while one is left, and Heroku won't deploy a failing commit (GitHub doesn't block the merge).
+- Run the avoid-ai-writing skill in detect mode (`--voice technical`) and fix what it flags.
 
 ## Deployment and CI
 
