@@ -1,0 +1,136 @@
+require_relative 'test_helper'
+require 'date'
+require 'time'
+require 'yaml'
+
+# Checks on the post sources in _posts/, so a post is checked in the PR that
+# adds it. CI builds without --future, so a scheduled post isn't in _site/,
+# and site_test.rb doesn't see it until the day it publishes. The writing
+# habits a test can't judge are in CLAUDE.md's "Blog Posts" section.
+class PostsTest < Minitest::Test
+  ROOT = File.expand_path('..', __dir__)
+  AUTHOR_IDS = YAML.load_file(File.join(ROOT, '_data/people.yml')).map { |person| person['id'] }.compact
+  # seo-tag makes the excerpt the meta description (or `description`, if a
+  # post sets one), and search results cut it off at about this many characters
+  DESCRIPTION_LIMIT = 160
+  # 22 posts before this are longer: 17 from 2009 to 2018, and 2026-11-20,
+  # 11-24, 12-01, 12-08 and 12-16. Move it back to 2026-11-24 if the last
+  # four are shortened.
+  SHORT_DESCRIPTIONS_FROM = Date.new(2026, 12, 17)
+  # Jekyll splits a string into one tag per word ("vibe coding" would be two
+  # tags), so tags are a list. This post's "agile methodology" predates that.
+  STRING_TAGS = %w[2011-12-26-agile-goal-setting.md].freeze
+  # As Jekyll reads front matter (Jekyll::Document::YAML_FRONT_MATTER_REGEXP)
+  FRONT_MATTER = /\A(---\s*\n.*?\n?)^((---|\.\.\.)\s*$\n?)/m
+  POSTS = File.join(ROOT, '_posts')
+  POST_NAME = %r{\A\d{4}-\d{2}-\d{2}-[^/]+\.md\z}
+
+  Post = Struct.new(:name, :date, :url, :data, :source, :body)
+
+  # Every post in _posts/, its date and URL worked out as Jekyll does
+  # (/blog/:year/:month/:day/:title/, the date from front matter if set, in
+  # the build machine's time zone)
+  def self.posts
+    @posts ||= Dir.glob('*', base: POSTS).grep(POST_NAME).sort.map do |name|
+      source = File.read(File.join(POSTS, name), encoding: 'bom|utf-8')
+      match = source.match(FRONT_MATTER)
+      data = (YAML.safe_load(match[1], permitted_classes: [Date, Time, Symbol], aliases: true) if match) || {}
+      raise "#{name}: front matter should be `key: value` lines" unless data.is_a?(Hash)
+
+      date = data['date'] ? Time.parse(data['date'].to_s).localtime.to_date : Date.parse(name[0, 10])
+      url = "/blog/#{date.strftime('%Y/%m/%d')}/#{name[11..].delete_suffix('.md')}/"
+      Post.new(name, date, url, data, source, match ? match.post_match : source)
+    rescue Psych::Exception, ArgumentError => e # Jekyll only logs these and builds on
+      raise "#{name}: #{e.message}"
+    end
+  end
+
+  def posts
+    self.class.posts
+  end
+
+  # Jekyll publishes other names too (.markdown, .html, subfolders) or drops
+  # them silently (no date), and the checks below only read these
+  def test_every_file_in_posts_is_named_like_a_post
+    odd = Dir.glob('**/*', base: POSTS).reject { |file| File.directory?(File.join(POSTS, file)) }.grep_v(POST_NAME)
+    assert_empty odd, 'name posts _posts/YYYY-MM-DD-slug.md'
+  end
+
+  def test_posts_carry_the_front_matter_the_layout_and_search_results_need
+    refute_empty posts
+    problems = posts.filter_map do |post|
+      data = post.data
+      issues = []
+      issues << "set `layout: post`#{", not `layout: #{data['layout']}`" if data['layout']}" unless data['layout'] == 'post'
+      issues << 'add a title' if data['title'].to_s.strip.empty?
+      issues << "author_id #{data['author_id'].inspect} is not an id in _data/people.yml" unless AUTHOR_IDS.include?(data['author_id'])
+      issues << 'add an excerpt (it is the meta description)' if data['excerpt'].to_s.strip.empty?
+      tags = data['tags']
+      listed = tags.is_a?(Array) && tags.any? && tags.all? { |tag| tag.is_a?(String) && !tag.strip.empty? }
+      unless listed || (tags.is_a?(String) && STRING_TAGS.include?(post.name))
+        issues << "give tags as a YAML list, one item per tag#{", not `tags: #{tags}`" if tags}"
+      end
+      "#{post.name}: #{issues.join('; ')}" if issues.any?
+    end
+
+    assert_empty problems
+  end
+
+  def test_post_descriptions_fit_in_search_results
+    checked = posts.select { |post| post.date >= SHORT_DESCRIPTIONS_FROM }
+    refute_empty checked
+    problems = checked.filter_map do |post|
+      field = post.data['description'] ? 'description' : 'excerpt' # seo-tag: description || excerpt
+      text = post.data[field].to_s.split.join(' ') # seo-tag collapses whitespace
+      if text.empty? && field == 'description'
+        "#{post.name}: the description is blank, so the page gets the site's; fill it in or remove it"
+      elsif text.length > DESCRIPTION_LIMIT
+        "#{post.name}: the #{field} is #{text.length} characters; cut it to #{DESCRIPTION_LIMIT} or fewer"
+      end
+    end
+
+    assert_empty problems
+  end
+
+  # Drafts mark what only the author can fill in as [PLACEHOLDER: ...].
+  # Uppercase only, so a CSS or JS [placeholder] selector in a code sample passes.
+  def test_no_placeholders_left_in_posts
+    refute_empty posts
+    problems = posts.flat_map do |post|
+      post.source.each_line.with_index(1).filter_map do |line, number|
+        placeholder = line[/\[PLACEHOLDER[^\]]*\]?/]
+        "#{post.name}:#{number}: fill in or cut #{placeholder[0, 80]}" if placeholder
+      end
+    end
+
+    assert_empty problems
+  end
+
+  # A post's links to other posts, as /blog/YYYY/MM/DD/slug/ URLs or
+  # {% post_url %} and {% link _posts/... %} tags, go to posts that exist and
+  # are dated on or before it, so a scheduled post never links to one that
+  # isn't live yet. A /blog/ path on another site
+  # (https://about.gitlab.com/blog/2017/...) isn't one of ours.
+  def test_posts_link_only_to_posts_published_by_then
+    by_url = posts.to_h { |post| [post.url, post] }
+    by_name = posts.to_h { |post| [post.name.delete_suffix('.md'), post] }
+    found = 0
+    problems = posts.flat_map do |post|
+      linked = post.body.scan(%r{(?:(?:https?:)?//(?i:(?:www\.)?velocitylabs\.io)|(?<![\w./-]))(/blog/\d{4}/\d{2}/\d{2}/[\w-]+)})
+                   .flatten.map { |path| [path, by_url["#{path}/"]] }
+      linked += post.body.scan(/\{%-?\s*post_url\s+(\S+?)\s*-?%\}/).flatten.map { |name| [name, by_name[name]] }
+      linked += post.body.scan(%r{\{%-?\s*link\s+_posts/(\S+?)\.\w+\s*-?%\}}).flatten.map { |name| [name, by_name[name]] }
+      found += linked.size
+      linked.uniq.filter_map do |link, target|
+        if target.nil?
+          "#{post.name}: #{link} is not a post in _posts/"
+        elsif target.date > post.date
+          "#{post.name} (#{post.date}): #{link} publishes later, on #{target.date}; link only to posts dated on or before this one"
+        end
+      end
+    end
+
+    assert found.positive?, 'found no links between posts: has the link pattern stopped matching?'
+    assert_empty problems
+  end
+end
