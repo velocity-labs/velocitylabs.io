@@ -3,8 +3,8 @@ layout: post
 title: "What happens to your app if the platform shuts down?"
 author_id: 1
 excerpt: >-
-  Zeabur is shutting down after a breach, with weeks of notice. What you can and can't take with you
-  from a hosting platform or AI app builder, and what to have in place first.
+  Zeabur is shutting down after a breach, with weeks of notice. What you can and can't take from a
+  hosting platform or AI app builder, and what to have in place.
 tags:
 - business
 - vibe coding

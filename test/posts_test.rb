@@ -13,10 +13,8 @@ class PostsTest < Minitest::Test
   # seo-tag makes the excerpt the meta description (or `description`, if a
   # post sets one), and search results cut it off at about this many characters
   DESCRIPTION_LIMIT = 160
-  # 22 posts before this are longer: 17 from 2009 to 2018, and 2026-11-20,
-  # 11-24, 12-01, 12-08 and 12-16. Move it back to 2026-11-24 if the last
-  # four are shortened.
-  SHORT_DESCRIPTIONS_FROM = Date.new(2026, 12, 17)
+  # 18 posts before this are longer: 17 from 2009 to 2018, and 2026-11-20
+  SHORT_DESCRIPTIONS_FROM = Date.new(2026, 11, 24)
   # Jekyll splits a string into one tag per word ("vibe coding" would be two
   # tags), so tags are a list. This post's "agile methodology" predates that.
   STRING_TAGS = %w[2011-12-26-agile-goal-setting.md].freeze
@@ -108,12 +106,15 @@ class PostsTest < Minitest::Test
 
   # A post's links to other posts, as /blog/YYYY/MM/DD/slug/ URLs or
   # {% post_url %} and {% link _posts/... %} tags, go to posts that exist and
-  # are dated on or before it, so a scheduled post never links to one that
-  # isn't live yet. A /blog/ path on another site
-  # (https://about.gitlab.com/blog/2017/...) isn't one of ours.
+  # are dated on or before the later of the linking post's date and today, so
+  # no post links to one that isn't live yet, and a revised older post can
+  # link to a newer one that is. Today is the build machine's date, as Jekyll
+  # takes it when it leaves out future posts (UTC on CI). A /blog/ path on
+  # another site (https://about.gitlab.com/blog/2017/...) isn't one of ours.
   def test_posts_link_only_to_posts_published_by_then
     by_url = posts.to_h { |post| [post.url, post] }
     by_name = posts.to_h { |post| [post.name.delete_suffix('.md'), post] }
+    today = Time.now.to_date
     found = 0
     problems = posts.flat_map do |post|
       linked = post.body.scan(%r{(?:(?:https?:)?//(?i:(?:www\.)?velocitylabs\.io)|(?<![\w./-]))(/blog/\d{4}/\d{2}/\d{2}/[\w-]+)})
@@ -124,8 +125,9 @@ class PostsTest < Minitest::Test
       linked.uniq.filter_map do |link, target|
         if target.nil?
           "#{post.name}: #{link} is not a post in _posts/"
-        elsif target.date > post.date
-          "#{post.name} (#{post.date}): #{link} publishes later, on #{target.date}; link only to posts dated on or before this one"
+        elsif target.date > [post.date, today].max
+          "#{post.name} (#{post.date}): #{link} isn't live until #{target.date}, after this post's date and today (#{today}); " \
+            'link only to posts that are live by then'
         end
       end
     end

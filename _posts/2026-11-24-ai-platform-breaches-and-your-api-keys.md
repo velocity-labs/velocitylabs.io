@@ -3,8 +3,8 @@ layout: post
 title: "What October's AI platform breaches mean for your API keys"
 author_id: 1
 excerpt: >-
-  At least nine AI developer platforms disclosed breaches in October, and the attackers went after the
-  API keys customers had stored there. What that means for your app, and what to do about it.
+  At least nine AI platforms disclosed breaches in October, and attackers went after the API keys
+  customers stored. What that means for your app, and what to do.
 tags:
 - security
 - ai
