@@ -35,6 +35,7 @@
 .post-head .lede { margin-top: 1rem; font-size: 1.2rem; max-width: 40rem; }
 .post-meta { color: var(--dust); font-size: .95rem; }
 .post-meta a { color: var(--dust); }
+.post-meta time { white-space: nowrap; }
 .post .post-body { margin-bottom: 4rem; }
 .author-card { display: flex; gap: 1.25rem; align-items: flex-start; max-width: 44rem; margin-bottom: 5rem; padding: 1.5rem; background: var(--panel); border-radius: 14px; }
 .author-card img { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; flex: none; }
@@ -51,6 +52,7 @@
 .posts { list-style: none; margin: 0; padding: 0; max-width: 64rem; }
 .posts li { padding: 2rem 0; border-top: 1px solid var(--orbit); }
 .posts li:first-child { padding-top: 0; border-top: 0; }
+.posts .post-meta { margin-bottom: .4rem; }
 .posts h2 { font-size: clamp(1.4rem, 2.4vw, 1.75rem); text-wrap: pretty; }
 .posts h2 a { text-decoration: none; }
 .posts h2 a:hover { color: var(--sun); }

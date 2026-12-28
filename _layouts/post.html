@@ -6,10 +6,16 @@ layout: base
   <header class="post-head">
     <div class="wrap">
       <p class="post-meta">
-        {%- comment %} the date isn't shown, but screen readers and search engines still get it {% endcomment %}
-        <time class="sr" datetime="{{ page.date | date_to_xmlschema }}" itemprop="datePublished">{{ page.date | date: "%B %-d, %Y" }}</time>
-        {%- if author %}
-        By <span itemprop="author" itemscope itemtype="http://schema.org/Person"><a itemprop="url" href="{{ author.links.rss | default: author.links.github }}" rel="author"><span itemprop="name">{{ author.name }}</span></a></span>
+        {%- comment %} the day the post went out, then the day it was revised (last_modified_at, which seo-tag
+            also reports as dateModified) when that's a later day {% endcomment %}
+        {%- assign published = page.date | date: "%Y-%m-%d" %}
+        {%- assign modified = page.last_modified_at | date: "%Y-%m-%d" | default: "" %}
+        <time datetime="{{ page.date | date_to_xmlschema }}" itemprop="datePublished">{{ page.date | date: "%B %-d, %Y" }}</time>
+        {%- if modified > published -%}
+        &nbsp;<span aria-hidden="true">·</span> Updated&nbsp;<time datetime="{{ modified }}" itemprop="dateModified">{{ page.last_modified_at | date: "%B %-d, %Y" }}</time>
+        {%- endif %}
+        {%- if author -%}
+        &nbsp;<span aria-hidden="true">·</span> By <span itemprop="author" itemscope itemtype="http://schema.org/Person"><a itemprop="url" href="{{ author.links.rss | default: author.links.github }}" rel="author"><span itemprop="name">{{ author.name }}</span></a></span>
         {%- endif %}
       </p>
       <h1 itemprop="headline">{{ page.title }}</h1>
