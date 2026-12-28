@@ -3,8 +3,8 @@ layout: post
 title: "Nocturnal: a free Mac app that keeps your Mac awake, and shows what woke it up"
 author_id: 2
 excerpt: >-
-  Our first Mac app is on the Mac App Store. Nocturnal keeps your Mac awake for as long as you
-  choose, shows what else is keeping it awake, and graphs how it slept overnight.
+  Our first Mac app is on the Mac App Store. Nocturnal keeps your Mac awake as long as you choose,
+  shows what else is keeping it awake, and graphs how it slept.
 tags:
 - apps
 - mac

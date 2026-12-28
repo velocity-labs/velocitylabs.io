@@ -4,7 +4,7 @@ title: "Is your Supabase data public? Row level security for AI-built apps"
 author_id: 1
 excerpt: >-
   When row level security is off, anyone with your app's public key can read and change your Supabase
-  data. Why AI-built apps get it wrong, and how to check yours.
+  data. Why AI-built apps get it wrong and how to check yours.
 tags:
 - security
 - supabase
