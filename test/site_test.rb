@@ -209,7 +209,8 @@ class SiteTest < AppTest
   # tell apart from anyone else of that name: their own site (the byline's
   # link), their other profiles, and the company, by the home page's @id,
   # unless people.yml marks them former. Posts also get breadcrumbs. All from
-  # _plugins/seo.rb. The author card under the post links to the same places.
+  # _plugins/seo.rb. The author card under the post links to the same places
+  # and shows their title from people.yml.
   def test_posts_name_their_author_and_place_in_the_site
     people = YAML.load_file(File.join(ROOT, '_data/people.yml')).to_h { |person| [person['name'], person] }
     company = structured_data('/').find { |data| data['@type'] == 'Organization' }
@@ -235,6 +236,7 @@ class SiteTest < AppTest
         where = AUTHOR_LINK_LABELS.fetch(key) { flunk "no label for #{key} links: add one to _layouts/post.html and AUTHOR_LINK_LABELS" }
         assert_equal "#{author['name']}#{where}", card[link], "#{path}: #{key} link's label"
       end
+      assert_equal person['title'], built(path).at_css('.author-card .role')&.text, "#{path}: the author card's title"
       on_linkedin += 1 if links.key?('linkedin')
 
       assert_includes [nil, true, false], person['former'], "#{author['name']}'s former flag in people.yml should be true or false, unquoted"
