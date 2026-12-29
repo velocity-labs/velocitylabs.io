@@ -277,12 +277,7 @@ class SiteTest < AppTest
   # seo-tag reports as the post's dateModified (and article:modified_time).
   # No post sets it yet, so this renders the head of one that does.
   def test_last_modified_at_becomes_date_modified
-    require 'jekyll'
-    # _config.yml's plugins_dir is relative to where Jekyll runs, and a disk
-    # cache would clear the real build's (its config differs from this one)
-    site = Jekyll::Site.new(Jekyll.configuration('source' => ROOT, 'plugins_dir' => File.join(ROOT, '_plugins'),
-                                                 'disable_disk_cache' => true, 'quiet' => true))
-    site.read
+    site = jekyll_site
     post = site.posts.docs.first # the oldest, published long before
     post.data['last_modified_at'] = Date.new(2026, 12, 1) # as YAML reads `last_modified_at: 2026-12-01`
     VelocityLabs::SeoData.apply(site)
@@ -294,7 +289,90 @@ class SiteTest < AppTest
     assert_match(/\A2026-12-01T/, head.at_css('meta[property="article:modified_time"]')['content'])
   end
 
+  # Readers see the day each post went out, in its header and on every page
+  # of the blog index, as text on the page and not only for screen readers
+  # (class sr).
+  def test_post_pages_and_the_blog_index_show_each_posts_date
+    posts = Dir.glob(File.join(SITE, 'blog/[0-9][0-9][0-9][0-9]/*/*/*/index.html'))
+               .map { |file| file.delete_prefix(SITE).delete_suffix('index.html') }
+    refute_empty posts
+    posts.each do |path|
+      time = built(path).at_css('.post-head .post-meta time[itemprop="datePublished"]')
+      refute_nil time, "#{path}: no date in the post's header"
+      assert_equal posted_on(path), time.text, path
+      assert visible?(time), "#{path}: the date in the post's header is only for screen readers"
+    end
+
+    listed = (1..).lazy.map { |n| File.join(SITE, n == 1 ? 'blog' : "blog/#{n}", 'index.html') }
+                  .take_while { |file| File.exist?(file) }
+                  .flat_map { |file| Nokogiri::HTML(File.read(file)).css('.posts li').to_a }.to_a
+    assert_equal posts.sort, listed.map { |item| item.at_css('h2 a')['href'] }.sort, 'every built post in the blog index, once'
+    listed.each do |item|
+      link = item.at_css('h2 a')['href']
+      time = item.at_css('.post-meta time')
+      refute_nil time, "#{link}: no date in the blog index"
+      assert_equal posted_on(link), time.text, link
+      assert visible?(time), "#{link}: the date in the blog index is only for screen readers"
+    end
+  end
+
+  # A post revised on a later day says so in its header, from
+  # last_modified_at: "Updated" and the day. No post sets it yet, so this
+  # renders the post layout for one that does, one revised the day it went
+  # out, and one that isn't revised.
+  def test_a_revised_post_shows_when_it_was_updated
+    site = jekyll_site
+    post = site.posts.docs.first
+    post.data['last_modified_at'] = Date.new(2026, 12, 1) # as YAML reads `last_modified_at: 2026-12-01`
+    meta = post_meta(site, post)
+    updated = meta.at_css('time[itemprop="dateModified"]')
+    refute_nil updated, 'a post revised on a later day shows when'
+    assert_equal ['2026-12-01', 'December 1, 2026'], [updated['datetime'], updated.text]
+    assert_includes meta.text.gsub(/[[:space:]]+/, ' '), 'Updated December 1, 2026'
+    assert visible?(updated)
+
+    post.data['last_modified_at'] = post.date.to_date
+    assert_nil post_meta(site, post).at_css('time[itemprop="dateModified"]'), 'revised the day it went out'
+    post.data['last_modified_at'] = post.date + (15 * 3600)
+    assert_nil post_meta(site, post).at_css('time[itemprop="dateModified"]'), 'revised later the day it went out'
+
+    post.data.delete('last_modified_at')
+    meta = post_meta(site, post)
+    assert_nil meta.at_css('time[itemprop="dateModified"]'), 'not revised'
+    refute_includes meta.text, 'Updated'
+  end
+
   private
+
+  # The site read from source, for rendering a template outside the build.
+  # _config.yml's plugins_dir is relative to where Jekyll runs, and a disk
+  # cache would clear the real build's (its config differs from this one).
+  def jekyll_site
+    require 'jekyll'
+    site = Jekyll::Site.new(Jekyll.configuration('source' => ROOT, 'plugins_dir' => File.join(ROOT, '_plugins'),
+                                                 'disable_disk_cache' => true, 'quiet' => true))
+    site.read
+    site
+  end
+
+  # The meta line in a post's header, rendered with the post layout alone
+  def post_meta(site, post)
+    payload = site.site_payload
+    payload['page'] = post.to_liquid
+    html = Liquid::Template.parse(site.layouts.fetch('post').content).render!(payload, registers: { site: site, page: payload['page'] })
+    Nokogiri::HTML(html).at_css('.post-head .post-meta')
+  end
+
+  # A post's date, as readers see it, from its /blog/YYYY/MM/DD/ path
+  def posted_on(path)
+    year, month, day = path.match(%r{/blog/(\d{4})/(\d{2})/(\d{2})/}).captures.map(&:to_i)
+    Date.new(year, month, day).strftime('%B %-d, %Y')
+  end
+
+  # Not inside an element that only screen readers get
+  def visible?(node)
+    node.xpath('ancestor-or-self::*[contains(concat(" ", normalize-space(@class), " "), " sr ")]').empty?
+  end
 
   # The JSON-LD blocks on a built page, parsed
   def structured_data(path)
