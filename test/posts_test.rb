@@ -158,15 +158,24 @@ class PostsTest < Minitest::Test
   # run in UTC, so before _config.yml set timezone, a deploy after 5pm Arizona
   # time built the next day's post: the merge deployed at 2026-12-29 00:16 UTC
   # (5:16pm on Dec 28 in Arizona) published the Dec 29 post. This reads a
-  # one-post site through Jekyll, with the build's time zone, future: setting
+  # two-post site through Jekyll, with the build's time zone, future: setting
   # and permalink from _config.yml, a UTC machine clock, and the build's time
-  # fixed to that evening and then to one second past midnight in Arizona.
+  # fixed to that evening, then to one second past midnight in Arizona, then
+  # to either side of midnight on July 1. The July post holds the zone to
+  # Arizona's: a zone that keeps daylight saving time, like Denver's, would
+  # publish it at 11pm Arizona time the night before.
   def test_a_post_goes_live_at_midnight_in_arizona_not_the_evening_before
     Dir.mktmpdir do |source|
       FileUtils.mkdir_p(File.join(source, '_posts'))
       File.write(File.join(source, '_posts', '2026-12-29-due.md'), "---\ntitle: Due\n---\nBody\n")
+      File.write(File.join(source, '_posts', '2027-07-01-summer.md'), "---\ntitle: Summer\n---\nBody\n")
       built_at = lambda do |time|
         self.class.in_build_zone('UTC') do # the machine clock on Heroku and CI; Jekyll changes it to timezone:
+          # Jekyll caches each post date it parses, in the zone of the first
+          # parse, for the whole process, and site_test.rb reads the real
+          # 2026-12-29 post. Without a fresh cache that earlier read, not this
+          # build's zone, would decide when this post goes live.
+          Jekyll::Utils.instance_variable_set(:@parse_date_cache, nil)
           site = Jekyll::Site.new(Jekyll.configuration(
             'skip_config_files' => true, 'source' => source, 'destination' => File.join(source, '_site'),
             'plugins' => [], 'timezone' => ZONE, 'future' => CONFIG['future'], 'permalink' => CONFIG['permalink'],
@@ -183,7 +192,12 @@ class PostsTest < Minitest::Test
                    'a deploy at 5:16pm Arizona time on Dec 28 built the Dec 29 post: set timezone: America/Phoenix in _config.yml'
       assert_equal ['/blog/2026/12/29/due/'], built_at.call('2026-12-29 07:00:01 +0000'),
                    'a build one second past midnight Arizona time on Dec 29 left out the Dec 29 post'
+      assert_equal ['/blog/2026/12/29/due/'], built_at.call('2027-07-01 06:59:59 +0000'),
+                   'a build at 11:59pm Arizona time on June 30 built the July 1 post: set timezone: America/Phoenix in _config.yml'
+      assert_equal ['/blog/2026/12/29/due/', '/blog/2027/07/01/summer/'], built_at.call('2027-07-01 07:00:01 +0000'),
+                   'a build one second past midnight Arizona time on July 1 left out the July 1 post'
     ensure
+      Jekyll::Utils.instance_variable_set(:@parse_date_cache, nil) # this test's parses stay out of later tests
       Jekyll.logger.log_level = level if level
     end
   end
