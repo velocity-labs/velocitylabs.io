@@ -18,6 +18,19 @@ class SiteTest < AppTest
     'linkedin' => ' on LinkedIn'
   }.freeze
 
+  # jekyll_site's Jekyll.configuration sets ENV['TZ'] to _config.yml's
+  # timezone, and its templates render in that zone until the test ends, so
+  # the zone goes back afterwards instead of leaking into later tests
+  def setup
+    super
+    @tz = ENV['TZ']
+  end
+
+  def teardown
+    ENV['TZ'] = @tz
+    super
+  end
+
   def built(path)
     Nokogiri::HTML(File.read(File.join(SITE, path, 'index.html')))
   end
