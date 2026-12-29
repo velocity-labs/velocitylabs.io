@@ -46,7 +46,13 @@ url:     https://velocitylabs.io
 permalink:     /blog/:year/:month/:day/:title/
 paginate_path: /blog/:num
 paginate:      10
-timezone:      null
+# Build in Arizona time, the time zone the publish workflow works out "today"
+# in. Heroku and CI run in UTC, so without this any deploy after 5pm Arizona
+# time built the next day's post (future: false) and published it a day early.
+# A post now goes live at midnight Arizona time on its date. Post URLs and
+# displayed dates are the same either way; only the offset in timestamps
+# (datePublished, the feed, the sitemap) reads -07:00 instead of +00:00.
+timezone:      America/Phoenix
 
 quiet:    false
 defaults: []

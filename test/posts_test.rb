@@ -1,6 +1,9 @@
 require_relative 'test_helper'
 require 'date'
+require 'fileutils'
+require 'jekyll'
 require 'time'
+require 'tmpdir'
 require 'yaml'
 
 # Checks on the post sources in _posts/, so a post is checked in the PR that
@@ -22,12 +25,26 @@ class PostsTest < Minitest::Test
   FRONT_MATTER = /\A(---\s*\n.*?\n?)^((---|\.\.\.)\s*$\n?)/m
   POSTS = File.join(ROOT, '_posts')
   POST_NAME = %r{\A\d{4}-\d{2}-\d{2}-[^/]+\.md\z}
+  CONFIG = YAML.load_file(File.join(ROOT, '_config.yml'), aliases: true)
+  # The build's time zone (timezone: in _config.yml). Jekyll reads post dates
+  # and decides which posts are in the future in it, so these checks do too.
+  ZONE = CONFIG['timezone']
 
   Post = Struct.new(:name, :date, :url, :data, :source, :body)
 
+  # Runs the block with the clock in the build's time zone, which Jekyll sets
+  # by assigning ENV['TZ'], then puts the test process's zone back
+  def self.in_build_zone(zone = ZONE)
+    saved = ENV['TZ']
+    ENV['TZ'] = zone
+    yield
+  ensure
+    ENV['TZ'] = saved
+  end
+
   # Every post in _posts/, its date and URL worked out as Jekyll does
   # (/blog/:year/:month/:day/:title/, the date from front matter if set, in
-  # the build machine's time zone)
+  # the build's time zone)
   def self.posts
     @posts ||= Dir.glob('*', base: POSTS).grep(POST_NAME).sort.map do |name|
       source = File.read(File.join(POSTS, name), encoding: 'bom|utf-8')
@@ -35,7 +52,7 @@ class PostsTest < Minitest::Test
       data = (YAML.safe_load(match[1], permitted_classes: [Date, Time, Symbol], aliases: true) if match) || {}
       raise "#{name}: front matter should be `key: value` lines" unless data.is_a?(Hash)
 
-      date = data['date'] ? Time.parse(data['date'].to_s).localtime.to_date : Date.parse(name[0, 10])
+      date = data['date'] ? in_build_zone { Time.parse(data['date'].to_s).localtime.to_date } : Date.parse(name[0, 10])
       url = "/blog/#{date.strftime('%Y/%m/%d')}/#{name[11..].delete_suffix('.md')}/"
       Post.new(name, date, url, data, source, match ? match.post_match : source)
     rescue Psych::Exception, ArgumentError => e # Jekyll only logs these and builds on
@@ -108,13 +125,13 @@ class PostsTest < Minitest::Test
   # {% post_url %} and {% link _posts/... %} tags, go to posts that exist and
   # are dated on or before the later of the linking post's date and today, so
   # no post links to one that isn't live yet, and a revised older post can
-  # link to a newer one that is. Today is the build machine's date, as Jekyll
-  # takes it when it leaves out future posts (UTC on CI). A /blog/ path on
+  # link to a newer one that is. Today is the date in the build's time zone,
+  # as Jekyll takes it when it leaves out future posts. A /blog/ path on
   # another site (https://about.gitlab.com/blog/2017/...) isn't one of ours.
   def test_posts_link_only_to_posts_published_by_then
     by_url = posts.to_h { |post| [post.url, post] }
     by_name = posts.to_h { |post| [post.name.delete_suffix('.md'), post] }
-    today = Time.now.to_date
+    today = self.class.in_build_zone { Time.now.to_date }
     found = 0
     problems = posts.flat_map do |post|
       linked = post.body.scan(%r{(?:(?:https?:)?//(?i:(?:www\.)?velocitylabs\.io)|(?<![\w./-]))(/blog/\d{4}/\d{2}/\d{2}/[\w-]+)})
@@ -134,5 +151,40 @@ class PostsTest < Minitest::Test
 
     assert found.positive?, 'found no links between posts: has the link pattern stopped matching?'
     assert_empty problems
+  end
+
+  # A post goes live at midnight Arizona time on its date, the day
+  # publish-scheduled-posts.yml works out in Arizona time too. Heroku and CI
+  # run in UTC, so before _config.yml set timezone, a deploy after 5pm Arizona
+  # time built the next day's post: the merge deployed at 2026-12-29 00:16 UTC
+  # (5:16pm on Dec 28 in Arizona) published the Dec 29 post. This reads a
+  # one-post site through Jekyll, with the build's time zone, future: setting
+  # and permalink from _config.yml, a UTC machine clock, and the build's time
+  # fixed to that evening and then to one second past midnight in Arizona.
+  def test_a_post_goes_live_at_midnight_in_arizona_not_the_evening_before
+    Dir.mktmpdir do |source|
+      FileUtils.mkdir_p(File.join(source, '_posts'))
+      File.write(File.join(source, '_posts', '2026-12-29-due.md'), "---\ntitle: Due\n---\nBody\n")
+      built_at = lambda do |time|
+        self.class.in_build_zone('UTC') do # the machine clock on Heroku and CI; Jekyll changes it to timezone:
+          site = Jekyll::Site.new(Jekyll.configuration(
+            'skip_config_files' => true, 'source' => source, 'destination' => File.join(source, '_site'),
+            'plugins' => [], 'timezone' => ZONE, 'future' => CONFIG['future'], 'permalink' => CONFIG['permalink'],
+            'time' => time
+          ))
+          site.read
+          site.posts.docs.map(&:url)
+        end
+      end
+      level = Jekyll.logger.level
+      Jekyll.logger.log_level = :error # Jekyll warns about each future post it skips
+
+      assert_empty built_at.call('2026-12-29 00:16:09 +0000'),
+                   'a deploy at 5:16pm Arizona time on Dec 28 built the Dec 29 post: set timezone: America/Phoenix in _config.yml'
+      assert_equal ['/blog/2026/12/29/due/'], built_at.call('2026-12-29 07:00:01 +0000'),
+                   'a build one second past midnight Arizona time on Dec 29 left out the Dec 29 post'
+    ensure
+      Jekyll.logger.log_level = level if level
+    end
   end
 end
