@@ -8,6 +8,11 @@ excerpt: >-
 tags:
 - vibe coding
 - business
+image:
+  path: /images/share/posts/2027-01-05-rescue-or-rewrite-ai-built-apps.png
+  width: 1200
+  height: 630
+  alt: "Rescue or rewrite? A decision test for AI-built apps"
 ---
 
 Most apps built with Lovable, Bolt, Replit, or Cursor are worth rescuing. Missing tests and permission checks that only run in the browser can both be fixed in the app you already have, while your customers keep using it. The signals that point to a rewrite are rarer: data stored in a shape your business no longer fits, breakage spread across the whole app, or a backend that can't leave the platform it was built on.
