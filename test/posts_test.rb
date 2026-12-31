@@ -115,11 +115,15 @@ class PostsTest < Minitest::Test
   # own: a 1200x630 PNG of 300 KB or less, with width, height and alt beside
   # its path. bin/share-card makes one, writing the title into the PNG, so a
   # title edited after the card was made shows up here, as does a card from
-  # front matter copied from another post. A post may set a hand-made image
-  # instead, outside images/share/posts/, which has no title to compare.
+  # front matter copied from another post, or the site's default card under
+  # any name. A post may set a hand-made image instead, outside
+  # images/share/posts/, which has no title to compare.
   def test_new_posts_have_their_own_share_card
     checked = posts.select { |post| post.date >= CARDS_FROM }
     refute_empty checked
+    default = CONFIG.dig('company', 'share_image', 'path') or flunk 'no company.share_image.path in _config.yml'
+    pixels = ->(path) { ShareCard.png_chunks(File.binread(path)).select { |type, _| type == 'IDAT' } }
+    default_pixels = pixels.call(File.join(ROOT, default))
     problems = checked.filter_map do |post|
       make = "run bin/share-card _posts/#{post.name}"
       image = post.data['image']
@@ -136,7 +140,7 @@ class PostsTest < Minitest::Test
       issues = []
       issues << "is #{card[:width]}x#{card[:height]}, not 1200x630" unless [card[:width], card[:height]] == [ShareCard::WIDTH, ShareCard::HEIGHT]
       issues << "is #{File.size(file) / 1024} KB, over #{ShareCard::MAX_BYTES / 1024}" if File.size(file) > ShareCard::MAX_BYTES
-      if image['path'] == CONFIG.dig('company', 'share_image', 'path')
+      if image['path'] == default || pixels.call(file) == default_pixels # a copy of it, too
         issues << "is the site's default card; #{make}"
       elsif image['path'].start_with?("#{ShareCard::CARDS}/") && image['path'] != own
         issues << "is another post's card; #{make}"

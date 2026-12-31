@@ -136,7 +136,11 @@ module ShareCard
       length, type = bytes.byteslice(position, 8).unpack('Na4')
       raise Error, 'is a truncated PNG' if position + 12 + length > bytes.bytesize
 
-      chunks << [type, bytes.byteslice(position + 8, length)]
+      data = bytes.byteslice(position + 8, length)
+      crc = bytes.byteslice(position + 8 + length, 4).unpack1('N')
+      raise Error, "is a damaged PNG (its #{type} chunk fails its checksum)" unless crc == Zlib.crc32(type + data)
+
+      chunks << [type, data]
       position += 12 + length
       break if type == 'IEND'
     end
@@ -222,18 +226,22 @@ module ShareCard
     end
   end
 
-  # { size:, lines: } from the fit run's page, which the template's script
-  # marks up on <body>; stops if the fonts didn't load or nothing fits
+  # { size:, lines: } from the rendered page, which the template's script
+  # marks up on <body>; stops on anything that would spoil the screenshot
   def fit(dom)
-    body = dom[/<body(?:\s+[\w-]+(?:="[^"]*")?)*\s*>/] or raise Error, "Chrome's fit run returned no <body>"
+    body = dom[/<body(?:\s+[\w-]+(?:="[^"]*")?)*\s*>/] or raise Error, 'Chrome returned no <body> for the card'
     found = body.scan(/data-([\w-]+)="([^"]*)"/).to_h { |key, value| [key, value.gsub(/&(?:quot|lt|gt|nbsp|amp);/, ENTITIES)] }
+    raise Error, "the card page's script failed in Chrome: #{found['error']}" if found['error']
+    raise Error, "the card page's script didn't finish in Chrome" unless found['done'] == 'true'
     raise Error, "the site's fonts didn't load in Chrome" unless found['font'] == 'true'
-    if found['size'].to_s.empty? || found['size'] == 'none'
-      raise Error, "the title needs more than 4 lines even at #{SIZES.last}px; shorten it"
+    unless found['missing'].to_s.strip.empty?
+      raise Error, "the site's fonts have no #{found['missing']}, so the card would draw them in another font"
     end
+    raise Error, "the title needs more than 4 lines even at #{SIZES.last}px; shorten it" if found['size'] == 'none'
     raise Error, 'the title runs into the logo or the bottom line' unless found['room'] == 'true'
 
-    { size: Integer(found['size']), lines: found['lines'].to_s.split("\n") }
+    size = Integer(found['size'].to_s, exception: false) or raise Error, "the card page gave no title size (#{found['size'].inspect})"
+    { size: size, lines: found['lines'].to_s.split("\n") }
   end
 
   def site(root = ROOT)
@@ -261,14 +269,15 @@ module ShareCard
       page = File.join(dir, 'card.html')
       shot = File.join(dir, 'card.png')
       File.write(page, card.page)
-      layout = fit(chrome('--dump-dom', file_url(page)))
-      chrome("--screenshot=#{shot}", "#{file_url(page)}?size=#{layout[:size]}")
-      raise Error, "Chrome wrote no screenshot" unless File.file?(shot)
+      # One run: the page Chrome reports on is the page it screenshots
+      layout = fit(chrome('--dump-dom', "--screenshot=#{shot}", file_url(page)))
+      raise Error, 'Chrome wrote no screenshot' unless File.file?(shot)
 
       png = with_title(File.binread(shot), title)
       width, height = png_chunks(png).first[1].unpack('NN')
       raise Error, "the screenshot is #{width}x#{height}, not #{WIDTH}x#{HEIGHT}" unless [width, height] == [WIDTH, HEIGHT]
       raise Error, "the card is #{png.bytesize / 1024} KB, over the #{MAX_BYTES / 1024} KB the post check allows" if png.bytesize > MAX_BYTES
+      raise Error, 'the post changed while its card rendered; run it again' unless File.read(file, encoding: Encoding::UTF_8) == raw
 
       out = File.join(ROOT, image['path'])
       FileUtils.mkdir_p(File.dirname(out))

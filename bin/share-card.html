@@ -12,8 +12,9 @@
 
   The script at the bottom loads the fonts, then picks the title's size: the
   largest of sizes that fits it on 3 lines, else 4. It writes what it found on
-  <body> (data-font, data-size, data-lines, data-room) for bin/share-card to
-  read. ?size=N skips the fit and sets the title to N px for the screenshot.
+  <body> (data-font, data-missing, data-size, data-lines, data-room, then
+  data-done, or data-error if it failed) for bin/share-card to read from the
+  same Chrome run that takes the screenshot.
 -->
 <html lang="en">
 <head>
@@ -57,8 +58,11 @@
   <p class="eyebrow" id="eyebrow"><%= h eyebrow %></p>
   <h1 id="title"><%= h title %></h1>
 </main>
-<footer id="footer"><span class="byline" id="byline">By <%= h author %></span><span class="site">velocitylabs.io</span></footer>
+<footer id="footer"><span class="byline" id="byline">By <%= h author %></span><span class="site" id="site">velocitylabs.io</span></footer>
 <script>
+  // An error anywhere on the page goes on <body> for bin/share-card to report
+  addEventListener('error', event => { document.body.dataset.error = event.message; });
+
   // The same faint sky on every card: a seeded generator, not Math.random
   (() => {
     let seed = 20141001;
@@ -127,36 +131,51 @@
     }
   }
 
-  (async () => {
-    const title = document.getElementById('title');
-    const byline = document.getElementById('byline');
-    const fonts = await Promise.all([
-      loaded(`700 ${SIZES[0]}px "Montserrat Variable"`, document.body.innerText),
-      loaded('400 28px "Atkinson Hyperlegible"', byline.textContent)
-    ]);
-    document.body.dataset.font = String(fonts.every(Boolean));
+  // Characters a font has no glyph for, which Chrome would quietly draw in
+  // another font: such a character measures differently with two different
+  // fallbacks behind the font, and one the font has measures the same
+  function missingGlyphs(family, weight, text) {
+    const context = document.createElement('canvas').getContext('2d');
+    const width = (character, fallback) => {
+      context.font = `${weight} 40px "${family}", ${fallback}`;
+      return context.measureText(character).width;
+    };
+    return [...new Set(text.replace(/\s+/g, ''))].filter(character => width(character, 'monospace') !== width(character, 'serif'));
+  }
 
-    const given = Number(new URLSearchParams(location.search).get('size'));
-    let size = null;
-    if (given) {
-      size = given;
-      title.style.fontSize = `${size}px`;
-    } else {
+  (async () => {
+    try {
+      const title = document.getElementById('title');
+      const display = ['brand', 'eyebrow', 'title', 'site'].map(id => document.getElementById(id).innerText).join(' ');
+      const byline = document.getElementById('byline').innerText;
+      const fonts = await Promise.all([
+        loaded(`700 ${SIZES[0]}px "Montserrat Variable"`, display),
+        loaded('400 28px "Atkinson Hyperlegible"', byline)
+      ]);
+      document.body.dataset.font = String(fonts.every(Boolean));
+      document.body.dataset.missing = [...missingGlyphs('Montserrat Variable', 700, display),
+                                       ...missingGlyphs('Atkinson Hyperlegible', 400, byline)].join(' ');
+
+      // The loop leaves the title at the size it picks, for the screenshot
+      let size = null;
       fit: for (const most of [3, 4]) {
         for (const candidate of SIZES) {
           title.style.fontSize = `${candidate}px`;
           if (lineTexts(title).length <= most && title.scrollWidth <= title.clientWidth) { size = candidate; break fit; }
         }
       }
-    }
-    document.body.dataset.size = size || 'none';
-    document.body.dataset.lines = size ? lineTexts(title).join('\n') : '';
+      document.body.dataset.size = size || 'none';
+      document.body.dataset.lines = size ? lineTexts(title).join('\n') : '';
 
-    // At least 24px between the logo and the eyebrow, and between the title
-    // and the bottom line
-    const gap = (above, below) => document.getElementById(below).getBoundingClientRect().top -
-      document.getElementById(above).getBoundingClientRect().bottom;
-    document.body.dataset.room = String(Boolean(size) && gap('brand', 'eyebrow') >= 24 && gap('title', 'footer') >= 24);
+      // At least 24px between the logo and the eyebrow, and between the title
+      // and the bottom line
+      const gap = (above, below) => document.getElementById(below).getBoundingClientRect().top -
+        document.getElementById(above).getBoundingClientRect().bottom;
+      document.body.dataset.room = String(Boolean(size) && gap('brand', 'eyebrow') >= 24 && gap('title', 'footer') >= 24);
+      document.body.dataset.done = 'true';
+    } catch (error) {
+      document.body.dataset.error = String(error);
+    }
   })();
 </script>
 </body>

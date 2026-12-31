@@ -123,6 +123,12 @@ class ShareCardTest < Minitest::Test
       cut = File.join(dir, 'cut.png')
       File.binwrite(cut, File.binread(File.join(ROOT, 'images/share.png'), 4096))
       assert_raises(ShareCard::Error) { ShareCard.png_info(cut) }
+
+      damaged = File.join(dir, 'damaged.png')
+      bytes = File.binread(File.join(ROOT, 'images/share.png'))
+      bytes.setbyte(1000, bytes.getbyte(1000) ^ 0xFF) # inside the first IDAT chunk
+      File.binwrite(damaged, bytes)
+      assert_match 'checksum', assert_raises(ShareCard::Error) { ShareCard.png_info(damaged) }.message
     end
   end
 
@@ -137,14 +143,29 @@ class ShareCardTest < Minitest::Test
     refute_includes page, '<b>'
   end
 
-  def test_the_fit_runs_result_is_read_from_the_page
-    page = ->(attributes) { "<html><head></head><body #{attributes}>\n<main></main></body></html>" }
+  # What the template's script writes on <body>, as Chrome serializes it
+  def rendered(changes = {})
+    found = { 'font' => 'true', 'missing' => '', 'size' => '64', 'lines' => "Is A &gt; B\nor &quot;C&quot;?",
+              'room' => 'true', 'done' => 'true' }.merge(changes).compact
+    "<html><head></head><body #{found.map { |key, value| %(data-#{key}="#{value}") }.join(' ')}>\n<main></main></body></html>"
+  end
 
-    assert_equal({ size: 64, lines: ['Is A > B', 'or "C"?'] },
-                 ShareCard.fit(page.call(%(data-font="true" data-size="64" data-lines="Is A &gt; B\nor &quot;C&quot;?" data-room="true"))))
-    assert_raises(ShareCard::Error) { ShareCard.fit(page.call('data-font="false" data-size="64" data-lines="A" data-room="true"')) }
-    error = assert_raises(ShareCard::Error) { ShareCard.fit(page.call('data-font="true" data-size="none" data-lines="" data-room="false"')) }
-    assert_match 'more than 4 lines', error.message
+  def fit_error(changes)
+    assert_raises(ShareCard::Error) { ShareCard.fit(rendered(changes)) }.message
+  end
+
+  def test_the_rendered_page_gives_the_title_size_and_lines
+    assert_equal({ size: 64, lines: ['Is A > B', 'or "C"?'] }, ShareCard.fit(rendered))
+  end
+
+  def test_each_problem_the_page_reports_stops_the_card_with_its_own_message
+    assert_match 'script failed in Chrome: TypeError: x is null', fit_error('error' => 'TypeError: x is null', 'done' => nil)
+    assert_match "didn't finish", fit_error('done' => nil)
+    assert_match "fonts didn't load", fit_error('font' => 'false')
+    assert_match 'have no Ł →', fit_error('missing' => 'Ł →')
+    assert_match 'more than 4 lines', fit_error('size' => 'none', 'room' => 'false')
+    assert_match 'runs into the logo', fit_error('room' => 'false')
+    assert_match 'no title size', fit_error('size' => '')
   end
 
   def test_missing_fonts_and_a_wrong_chrome_say_what_to_do
