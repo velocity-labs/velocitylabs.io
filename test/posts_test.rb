@@ -5,6 +5,7 @@ require 'jekyll'
 require 'time'
 require 'tmpdir'
 require 'yaml'
+load File.expand_path('../bin/share-card', __dir__) unless defined?(ShareCard)
 
 # Checks on the post sources in _posts/, so a post is checked in the PR that
 # adds it. CI builds without --future, so a scheduled post isn't in _site/,
@@ -18,6 +19,8 @@ class PostsTest < Minitest::Test
   DESCRIPTION_LIMIT = 160
   # 18 posts before this are longer: 17 from 2009 to 2018, and 2026-11-20
   SHORT_DESCRIPTIONS_FROM = Date.new(2026, 11, 24)
+  # Posts from this date on have their own share card (bin/share-card)
+  CARDS_FROM = Date.new(2027, 1, 5)
   # Jekyll splits a string into one tag per word ("vibe coding" would be two
   # tags), so tags are a list. This post's "agile methodology" predates that.
   STRING_TAGS = %w[2011-12-26-agile-goal-setting.md].freeze
@@ -102,6 +105,51 @@ class PostsTest < Minitest::Test
       elsif text.length > DESCRIPTION_LIMIT
         "#{post.name}: the #{field} is #{text.length} characters; cut it to #{DESCRIPTION_LIMIT} or fewer"
       end
+    end
+
+    assert_empty problems
+  end
+
+  # Link previews and feed readers show a post's image:, and a post without
+  # one gets the site's default card. From CARDS_FROM on, each post sets its
+  # own: a 1200x630 PNG of 300 KB or less, with width, height and alt beside
+  # its path. bin/share-card makes one, writing the title into the PNG, so a
+  # title edited after the card was made shows up here, as does a card from
+  # front matter copied from another post, or the site's default card under
+  # any name. A post may set a hand-made image instead, outside
+  # images/share/posts/, which has no title to compare.
+  def test_new_posts_have_their_own_share_card
+    checked = posts.select { |post| post.date >= CARDS_FROM }
+    refute_empty checked
+    default = CONFIG.dig('company', 'share_image', 'path') or flunk 'no company.share_image.path in _config.yml'
+    pixels = ->(path) { ShareCard.png_chunks(File.binread(path)).select { |type, _| type == 'IDAT' } }
+    default_pixels = pixels.call(File.join(ROOT, default))
+    problems = checked.filter_map do |post|
+      make = "run bin/share-card _posts/#{post.name}"
+      image = post.data['image']
+      unless image.is_a?(Hash) && image['path'].to_s.start_with?('/images/') && image['width'] == ShareCard::WIDTH &&
+             image['height'] == ShareCard::HEIGHT && !image['alt'].to_s.strip.empty?
+        next "#{post.name}: no share card of its own (image: with a path under /images/, width 1200, height 630 and alt); #{make}"
+      end
+
+      file = File.join(ROOT, image['path'])
+      next "#{post.name}: #{image['path']} doesn't exist; #{make}" unless File.file?(file)
+
+      card = ShareCard.png_info(file)
+      own = ShareCard.card_path(post.name)
+      issues = []
+      issues << "is #{card[:width]}x#{card[:height]}, not 1200x630" unless [card[:width], card[:height]] == [ShareCard::WIDTH, ShareCard::HEIGHT]
+      issues << "is #{File.size(file) / 1024} KB, over #{ShareCard::MAX_BYTES / 1024}" if File.size(file) > ShareCard::MAX_BYTES
+      if image['path'] == default || pixels.call(file) == default_pixels # a copy of it, too
+        issues << "is the site's default card; #{make}"
+      elsif image['path'].start_with?("#{ShareCard::CARDS}/") && image['path'] != own
+        issues << "is another post's card; #{make}"
+      elsif (image['path'] == own || card[:title]) && card[:title].to_s.split.join(' ') != post.data['title'].to_s.split.join(' ')
+        issues << "says #{card[:title].inspect}; #{make} again"
+      end
+      "#{post.name}: #{image['path']} #{issues.join('; ')}" if issues.any?
+    rescue ShareCard::Error => e
+      "#{post.name}: #{image['path']} #{e.message}; #{make}"
     end
 
     assert_empty problems

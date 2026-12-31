@@ -1,0 +1,327 @@
+#!/usr/bin/env ruby
+# Makes a blog post's share card: the 1200x630 PNG that link previews (X,
+# LinkedIn, Slack) and feed readers show for the post, with its title.
+#
+#   bin/share-card _posts/2027-01-05-rescue-or-rewrite-ai-built-apps.md [more posts]
+#   bin/share-card --replace _posts/<post>.md   # swap out an image the post already sets
+#
+# For each post it fills in bin/share-card.html with the title, the author's
+# name from _data/people.yml and blog.title from _config.yml, and renders it
+# in headless Chrome with the site's own fonts from node_modules/ (run
+# `yarn install --frozen-lockfile --ignore-scripts` first). The title takes
+# the largest of SIZES that fits it on 3 lines, else 4; a title too long for
+# 4 lines at the smallest size stops the script. The card goes to
+# images/share/posts/<post file name>.png, with the title in the PNG's text
+# (an iTXt chunk) so test/posts_test.rb can tell a card made for an older
+# title. Then the post's front matter gets an image: block with path, width,
+# height and alt, just before its closing ---, every other byte unchanged.
+# Run it again whenever the title changes: it updates its own block, but
+# stops at an image the post set some other way unless given --replace.
+#
+# Chrome is $CHROME, else Google Chrome in /Applications, else google-chrome
+# or chromium on PATH. Uses only the Ruby standard library.
+
+require 'date'
+require 'erb'
+require 'fileutils'
+require 'open3'
+require 'tmpdir'
+require 'yaml'
+require 'zlib'
+
+module ShareCard
+  ROOT = File.expand_path('..', __dir__)
+  TEMPLATE = File.join(__dir__, 'share-card.html')
+  WIDTH = 1200
+  HEIGHT = 630
+  MAX_BYTES = 300 * 1024 # test/posts_test.rb fails a card bigger than this
+  SIZES = 76.step(48, -4).to_a # title sizes in px, largest first
+  CARDS = '/images/share/posts'
+  FONTS = {
+    'montserrat' => 'node_modules/@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2',
+    'atkinson' => 'node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2'
+  }.freeze
+  MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  POST_NAME = /\A\d{4}-\d{2}-\d{2}-[^\/]+\.md\z/
+  # As Jekyll reads front matter (Jekyll::Document::YAML_FRONT_MATTER_REGEXP)
+  FRONT_MATTER = /\A(---\s*\n.*?\n?)^((---|\.\.\.)\s*$\n?)/m
+  PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b
+  # Characters no font on the card draws: other scripts, and emoji. The page
+  # finds most other gaps itself (missingGlyphs in the template), but not a
+  # character that both of its test fallbacks lack too.
+  FOREIGN = /[^\p{Latin}\p{Common}\p{Inherited}]|\p{Emoji_Presentation}|\u{FE0F}/
+  # How Chrome escapes an attribute's value when it serializes the page
+  ENTITIES = { '&quot;' => '"', '&lt;' => '<', '&gt;' => '>', '&nbsp;' => " ", '&amp;' => '&' }.freeze
+
+  class Error < StandardError; end
+
+  # What the template sees; ERB::Util gives it h() for escaping
+  Card = Struct.new(:title, :eyebrow, :author, :logo, :fonts, :sizes, keyword_init: true) do
+    include ERB::Util
+
+    def page
+      ERB.new(File.read(TEMPLATE)).result(binding)
+    end
+  end
+
+  module_function
+
+  def card_path(post_file)
+    name = File.basename(post_file)
+    raise Error, 'not a post: posts are named _posts/YYYY-MM-DD-slug.md' unless name.match?(POST_NAME)
+
+    "#{CARDS}/#{name.delete_suffix('.md')}.png"
+  end
+
+  # The image: hash the post gets: alt text is the title
+  def card_image(post_file, title)
+    { 'path' => card_path(post_file), 'width' => WIDTH, 'height' => HEIGHT, 'alt' => title }
+  end
+
+  def front_matter(source)
+    match = source.match(FRONT_MATTER) or raise Error, 'no front matter (--- lines at the top)'
+    data = YAML.safe_load(match[1], permitted_classes: [Date, Time, Symbol], aliases: true) || {}
+    raise Error, 'front matter should be `key: value` lines' unless data.is_a?(Hash)
+
+    [data, match]
+  end
+
+  def image_block(image)
+    "image:\n  path: #{image['path']}\n  width: #{image['width']}\n  height: #{image['height']}\n  " \
+      "alt: \"#{image['alt'].gsub(/["\\]/) { "\\#{Regexp.last_match(0)}" }}\"\n"
+  end
+
+  # The post's source with its image: set to image, and what changed: :added,
+  # :unchanged, :updated (its own card's block, for a new title) or :replaced
+  def with_image(source, image, replace: false)
+    data, match = front_matter(source)
+    current = data['image']
+    return [source, :unchanged] if current == image
+
+    ours = current.is_a?(Hash) && current['path'] == image['path']
+    if !data.key?('image')
+      head = source[0...match.begin(2)]
+      updated = head + image_block(image) + source[match.begin(2)..]
+      status = :added
+    elsif current.nil? || ours || replace
+      updated = swap_image(match[1], image) + source[match.end(1)..]
+      status = (ours || current.nil?) ? :updated : :replaced
+    else
+      raise Error, "it already sets image: #{current.inspect}; pass --replace to swap that for its share card"
+    end
+
+    new_data, = front_matter(updated)
+    unless new_data['image'] == image && new_data.except('image') == data.except('image')
+      raise Error, "couldn't set image: in the front matter cleanly; set it by hand to:\n#{image_block(image)}"
+    end
+
+    [updated, status]
+  end
+
+  # The front matter with its top-level image: key, and the indented lines
+  # under it, replaced by the card's block
+  def swap_image(front, image)
+    lines = front.lines
+    start = lines.index { |line| line.match?(/\Aimage\s*:/) } or raise Error, "couldn't find the image: line to replace"
+    finish = start + 1
+    finish += 1 while finish < lines.size && lines[finish].match?(/\A(?:[ \t]|-|\s*\z)/)
+    finish -= 1 while finish > start + 1 && lines[finish - 1].strip.empty?
+    (lines[0...start] + [image_block(image)] + lines[finish..]).join
+  end
+
+  # [[type, data], ...] from IHDR to IEND
+  def png_chunks(bytes)
+    bytes = bytes.b
+    raise Error, 'is not a PNG' unless bytes.start_with?(PNG_SIGNATURE)
+
+    chunks = []
+    position = PNG_SIGNATURE.bytesize
+    while position + 12 <= bytes.bytesize
+      length, type = bytes.byteslice(position, 8).unpack('Na4')
+      raise Error, 'is a truncated PNG' if position + 12 + length > bytes.bytesize
+
+      data = bytes.byteslice(position + 8, length)
+      crc = bytes.byteslice(position + 8 + length, 4).unpack1('N')
+      raise Error, "is a damaged PNG (its #{type} chunk fails its checksum)" unless crc == Zlib.crc32(type + data)
+
+      chunks << [type, data]
+      position += 12 + length
+      break if type == 'IEND'
+    end
+    raise Error, 'is not a PNG (no IHDR first)' unless chunks.first && chunks.first[0] == 'IHDR' && chunks.first[1].bytesize == 13
+    raise Error, 'is a truncated PNG (no IEND)' unless chunks.last[0] == 'IEND'
+
+    chunks
+  end
+
+  # [keyword, text] from an iTXt chunk's data, or nil if it's malformed
+  def itxt(data)
+    keyword, rest = data.split("\0".b, 2)
+    return unless rest && rest.bytesize >= 2
+
+    compressed = rest.getbyte(0) == 1
+    _language, rest = rest.byteslice(2..).split("\0".b, 2)
+    _translated, text = rest.to_s.split("\0".b, 2)
+    return unless text
+
+    text = Zlib::Inflate.inflate(text) if compressed
+    [keyword, text.force_encoding(Encoding::UTF_8)]
+  rescue Zlib::Error
+    nil
+  end
+
+  # The PNG with title in an uncompressed iTXt chunk (keyword Title) right
+  # after IHDR, in place of any Title it had
+  def with_title(png, title)
+    chunks = png_chunks(png).reject { |type, data| type == 'iTXt' && itxt(data)&.first == 'Title' }
+    chunks.insert(1, ['iTXt', "Title\0\0\0\0\0".b + title.encode(Encoding::UTF_8).b])
+    chunks.reduce(PNG_SIGNATURE.dup) do |out, (type, data)|
+      out << [data.bytesize].pack('N') << type.b << data << [Zlib.crc32(type.b + data)].pack('N')
+    end
+  end
+
+  # { width:, height:, title: } of a PNG file; title is nil without an iTXt Title
+  def png_info(path)
+    chunks = png_chunks(File.binread(path))
+    width, height = chunks.first[1].unpack('NN')
+    title = chunks.filter_map { |type, data| itxt(data) if type == 'iTXt' }.find { |keyword, _| keyword == 'Title' }
+    { width: width, height: height, title: title&.last }
+  end
+
+  def font_urls(root = ROOT)
+    FONTS.transform_values do |file|
+      path = File.join(root, file)
+      raise Error, "#{file} is missing: run yarn install --frozen-lockfile --ignore-scripts" unless File.file?(path)
+
+      file_url(path)
+    end
+  end
+
+  def file_url(path)
+    "file://#{path.split('/').map { |part| ERB::Util.url_encode(part) }.join('/')}"
+  end
+
+  def chrome_path
+    if (chrome = ENV['CHROME']) && !chrome.empty?
+      return chrome if File.file?(chrome) && File.executable?(chrome)
+
+      raise Error, "CHROME is #{chrome.inspect}, which isn't a program"
+    end
+    return MAC_CHROME if File.executable?(MAC_CHROME)
+
+    dirs = ENV['PATH'].to_s.split(File::PATH_SEPARATOR)
+    %w[google-chrome google-chrome-stable chromium chromium-browser].each do |name|
+      dirs.each do |dir|
+        path = File.join(dir, name)
+        return path if File.file?(path) && File.executable?(path)
+      end
+    end
+    raise Error, 'Google Chrome not found: install it, or set CHROME to its path'
+  end
+
+  def chrome(*args)
+    Dir.mktmpdir('share-card-chrome') do |profile|
+      output, errors, status = Open3.capture3(chrome_path, '--headless', "--user-data-dir=#{profile}", '--hide-scrollbars',
+                                              '--force-device-scale-factor=1', "--window-size=#{WIDTH},#{HEIGHT}",
+                                              '--virtual-time-budget=10000', *args)
+      raise Error, "Chrome failed (#{status}): #{errors.lines.last(5).join.strip}" unless status.success?
+
+      output
+    end
+  end
+
+  # { size:, lines: } from the rendered page, which the template's script
+  # marks up on <body>; stops on anything that would spoil the screenshot
+  def fit(dom)
+    body = dom[/<body(?:\s+[\w-]+(?:="[^"]*")?)*\s*>/] or raise Error, 'Chrome returned no <body> for the card'
+    found = body.scan(/data-([\w-]+)="([^"]*)"/).to_h { |key, value| [key, value.gsub(/&(?:quot|lt|gt|nbsp|amp);/, ENTITIES)] }
+    raise Error, "the card page's script failed in Chrome: #{found['error']}" if found['error']
+    raise Error, "the card page's script didn't finish in Chrome" unless found['done'] == 'true'
+    raise Error, "the site's fonts didn't load in Chrome" unless found['font'] == 'true'
+    unless found['missing'].to_s.strip.empty?
+      raise Error, "the site's fonts have no #{found['missing']}, so the card would draw them in another font"
+    end
+    raise Error, "the title needs more than 4 lines even at #{SIZES.last}px; shorten it" if found['size'] == 'none'
+    raise Error, 'the title runs into the logo or the bottom line' unless found['room'] == 'true'
+
+    size = Integer(found['size'].to_s, 10, exception: false) or raise Error, "the card page gave no title size (#{found['size'].inspect})"
+    { size: size, lines: found['lines'].to_s.split("\n") }
+  end
+
+  # The characters in text from FOREIGN, named so an invisible one shows
+  def foreign(text)
+    text.scan(FOREIGN).uniq.map { |character| "#{character} (U+#{character.ord.to_s(16).upcase.rjust(4, '0')})" }
+  end
+
+  def site(root = ROOT)
+    config = YAML.load_file(File.join(root, '_config.yml'), aliases: true)
+    people = YAML.load_file(File.join(root, '_data/people.yml')).to_h { |person| [person['id'], person] }
+    eyebrow = config.dig('blog', 'title') or raise Error, 'no blog.title in _config.yml'
+    { eyebrow: eyebrow, people: people, logo: File.read(File.join(root, '_includes/site/logo.svg')).strip }
+  end
+
+  # Renders one post's card and sets its image:; returns what it did
+  def make(file, site:, replace: false)
+    raw = File.read(file, encoding: Encoding::UTF_8)
+    bom = raw.start_with?("\uFEFF") ? "\uFEFF" : ''
+    source = raw.delete_prefix(bom)
+    data, = front_matter(source)
+    title = data['title'].to_s.split.join(' ')
+    raise Error, 'add a title first' if title.empty?
+
+    author = site[:people][data['author_id']] or raise Error, "author_id #{data['author_id'].inspect} is not an id in _data/people.yml"
+    strange = foreign([title, author['name'], site[:eyebrow]].join(' '))
+    raise Error, "the site's fonts have no #{strange.join(', ')}, so the card would draw them in another font" if strange.any?
+
+    image = card_image(file, title)
+    updated, status = with_image(source, image, replace: replace)
+    card = Card.new(title: title, eyebrow: site[:eyebrow], author: author['name'], logo: site[:logo], fonts: font_urls, sizes: SIZES)
+
+    Dir.mktmpdir('share-card') do |dir|
+      page = File.join(dir, 'card.html')
+      shot = File.join(dir, 'card.png')
+      File.write(page, card.page)
+      # One run: the page Chrome reports on is the page it screenshots
+      layout = fit(chrome('--dump-dom', "--screenshot=#{shot}", file_url(page)))
+      raise Error, 'Chrome wrote no screenshot' unless File.file?(shot)
+
+      png = with_title(File.binread(shot), title)
+      width, height = png_chunks(png).first[1].unpack('NN')
+      raise Error, "the screenshot is #{width}x#{height}, not #{WIDTH}x#{HEIGHT}" unless [width, height] == [WIDTH, HEIGHT]
+      raise Error, "the card is #{png.bytesize / 1024} KB, over the #{MAX_BYTES / 1024} KB the post check allows" if png.bytesize > MAX_BYTES
+      raise Error, 'the post changed while its card rendered; run it again' unless File.read(file, encoding: Encoding::UTF_8) == raw
+
+      out = File.join(ROOT, image['path'])
+      FileUtils.mkdir_p(File.dirname(out))
+      File.binwrite(out, png)
+      File.write(file, bom + updated) unless status == :unchanged
+      layout.merge(card: out, bytes: png.bytesize, image: status)
+    end
+  end
+
+  def main(args)
+    replace = !args.delete('--replace').nil?
+    if args.empty? || args.any? { |arg| arg.start_with?('-') }
+      warn 'usage: bin/share-card [--replace] _posts/YYYY-MM-DD-slug.md [more posts]'
+      return 2
+    end
+
+    details = site
+    failed = args.reject do |file|
+      made = make(file, site: details, replace: replace)
+      lines = made[:lines]
+      puts "#{made[:card].delete_prefix("#{ROOT}/")} (#{(made[:bytes] / 1024.0).round} KB): #{made[:size]}px, " \
+           "#{lines.size} line#{'s' unless lines.size == 1}: #{lines.join(' / ')}; image: #{made[:image]}"
+      true
+    rescue Error, SystemCallError, Psych::Exception => e
+      warn "#{file}: #{e.message}"
+      false
+    end
+    failed.empty? ? 0 : 1
+  rescue Error, SystemCallError, Psych::Exception => e
+    warn e.message
+    1
+  end
+end
+
+exit ShareCard.main(ARGV) if $PROGRAM_NAME == __FILE__
