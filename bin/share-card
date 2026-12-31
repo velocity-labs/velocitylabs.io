@@ -46,6 +46,10 @@ module ShareCard
   # As Jekyll reads front matter (Jekyll::Document::YAML_FRONT_MATTER_REGEXP)
   FRONT_MATTER = /\A(---\s*\n.*?\n?)^((---|\.\.\.)\s*$\n?)/m
   PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b
+  # Characters no font on the card draws: other scripts, and emoji. The page
+  # finds most other gaps itself (missingGlyphs in the template), but not a
+  # character that both of its test fallbacks lack too.
+  FOREIGN = /[^\p{Latin}\p{Common}\p{Inherited}]|\p{Emoji_Presentation}|\u{FE0F}/
   # How Chrome escapes an attribute's value when it serializes the page
   ENTITIES = { '&quot;' => '"', '&lt;' => '<', '&gt;' => '>', '&nbsp;' => " ", '&amp;' => '&' }.freeze
 
@@ -240,8 +244,13 @@ module ShareCard
     raise Error, "the title needs more than 4 lines even at #{SIZES.last}px; shorten it" if found['size'] == 'none'
     raise Error, 'the title runs into the logo or the bottom line' unless found['room'] == 'true'
 
-    size = Integer(found['size'].to_s, exception: false) or raise Error, "the card page gave no title size (#{found['size'].inspect})"
+    size = Integer(found['size'].to_s, 10, exception: false) or raise Error, "the card page gave no title size (#{found['size'].inspect})"
     { size: size, lines: found['lines'].to_s.split("\n") }
+  end
+
+  # The characters in text from FOREIGN, named so an invisible one shows
+  def foreign(text)
+    text.scan(FOREIGN).uniq.map { |character| "#{character} (U+#{character.ord.to_s(16).upcase.rjust(4, '0')})" }
   end
 
   def site(root = ROOT)
@@ -261,6 +270,9 @@ module ShareCard
     raise Error, 'add a title first' if title.empty?
 
     author = site[:people][data['author_id']] or raise Error, "author_id #{data['author_id'].inspect} is not an id in _data/people.yml"
+    strange = foreign([title, author['name'], site[:eyebrow]].join(' '))
+    raise Error, "the site's fonts have no #{strange.join(', ')}, so the card would draw them in another font" if strange.any?
+
     image = card_image(file, title)
     updated, status = with_image(source, image, replace: replace)
     card = Card.new(title: title, eyebrow: site[:eyebrow], author: author['name'], logo: site[:logo], fonts: font_urls, sizes: SIZES)

@@ -168,6 +168,13 @@ class ShareCardTest < Minitest::Test
     assert_match 'no title size', fit_error('size' => '')
   end
 
+  # The page can't see a character that its fallback fonts lack as well
+  def test_emoji_and_other_scripts_are_caught_before_rendering
+    assert_equal ['🚀 (U+1F680)', '不 (U+4E0D)', "\u{FE0F} (U+FE0F)", 'Ж (U+0416)'],
+                 ShareCard.foreign("Shipping 🚀 faster, 不 ❤️ Ж 🚀")
+    assert_empty ShareCard.foreign('Café © ™ € ź — “ok” it’s… 3×4 Œuvre')
+  end
+
   def test_missing_fonts_and_a_wrong_chrome_say_what_to_do
     Dir.mktmpdir do |dir|
       error = assert_raises(ShareCard::Error) { ShareCard.font_urls(dir) }

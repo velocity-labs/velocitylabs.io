@@ -133,7 +133,9 @@
 
   // Characters a font has no glyph for, which Chrome would quietly draw in
   // another font: such a character measures differently with two different
-  // fallbacks behind the font, and one the font has measures the same
+  // fallbacks behind the font, and one the font has measures the same. One
+  // that both fallbacks lack too (emoji, other scripts) also measures the
+  // same; bin/share-card stops those before it renders.
   function missingGlyphs(family, weight, text) {
     const context = document.createElement('canvas').getContext('2d');
     const width = (character, fallback) => {
